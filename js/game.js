@@ -10,7 +10,7 @@ const iconHTML=key=>{const n=ICON_KEYS.indexOf(key);return n<0?'◇':`<span clas
 const ITEM=Object.fromEntries(SHOP.map(x=>[x[0],{icon:x[1],name:x[2],desc:x[3],price:x[4],weight:x[5]}]));
 const FACS=[{id:'saloon',label:'살롱',x:180,y:340},{id:'store',label:'잡화점',x:408,y:367},{id:'stable',label:'마구간',x:592,y:366},{id:'bank',label:'은행',x:837,y:349},{id:'assay',label:'금 감정소',x:1010,y:352},{id:'jail',label:'보안관',x:1127,y:359},{id:'doctor',label:'의사',x:1208,y:365},{id:'newspaper',label:'신문사',x:671,y:351}];
 const CLUES=['대퍼 댄의 낡은 지도 조각','옛 갱도에서 발견한 광부의 쪽지','신문 기록 속 위버스 니들 단서','수배범이 흘린 황야의 비밀','올드 네드의 채광기록 일부','숨겨진 갱도에서 발견한 마지막 증거'];
-let S=null,scene='title',t=0,lastHUD=0,ambient=0,keys=new Set(),moves=new Set(),pointer={x:0,y:0,active:false},target=null,miniGame=null,modalAction=null,particles=[],fxTime=0,audioCtx=null,soundOn=false,mouseStage={x:0,y:0},lastClick=0,frameN=0;
+let S=null,scene='title',t=0,keys=new Set(),target=null,miniGame=null,modalAction=null,particles=[],audioCtx=null,soundOn=false,frameN=0;
 const nf=n=>Math.round(n).toLocaleString('en-US'),cap=(x,lo,hi)=>Math.max(lo,Math.min(hi,x)),rnd=(a,b)=>a+Math.random()*(b-a),d2=(x,y,a,b)=>Math.hypot(x-a,y-b),hash=(x,y,seed=0)=>{let n=Math.imul(x*374761393^y*668265263^(seed|0),1274126177);n=n^(n>>>13);return ((n>>>0)%10000)/10000;},own=k=>(S&&((S.inv[k]||0)>0)),hasClue=i=>(S&&S.clues.includes(i));
 const img=(key,x,y,w,h,alpha=1)=>{let im=imgs[key];if(im?.complete&&im.naturalWidth){ctx.globalAlpha=alpha;ctx.drawImage(im,x,y,w,h);ctx.globalAlpha=1;}};
 function tone(freq=440,dur=.1,type='sine',volume=.04){if(!soundOn)return;try{audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();if(audioCtx.state==='suspended')audioCtx.resume();let o=audioCtx.createOscillator(),v=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(70,freq*.6),audioCtx.currentTime+dur);v.gain.setValueAtTime(volume,audioCtx.currentTime);v.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+dur);o.connect(v);v.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+dur);}catch(e){}}
@@ -110,8 +110,15 @@ EL('saveFile').onchange=async e=>{
   }catch{status.textContent='잘못된 파일입니다. 현재 기록을 유지합니다.';}
 };
 
-function log(s){if(!S)return;S.logs.unshift({txt:s,day:S.day,time:fmtTime()});S.logs=S.logs.slice(0,55);let el=EL('log');el.innerHTML=S.logs.slice(0,10).map(x=>`<div class="logline">${safe(x.txt)}<small>${x.day}일차 · ${x.time}</small></div>`).join('');}
-function notice(s){let el=EL('toast');el.textContent=s;el.classList.add('show');clearTimeout(notice._h);notice._h=setTimeout(()=>el.classList.remove('show'),2500);}
+function log(s){if(!S)return;S.logs.unshift({txt:s,day:S.day,time:fmtTime()});S.logs=S.logs.slice(0,55);let el=EL('log');el.innerHTML=S.logs.slice(0,1).map(x=>`<div class="logline">${safe(x.txt)}<small>${x.day}일차 · ${x.time}</small></div>`).join('');}
+function notice(s){if(!EL('modal').hidden){
+    const feedback=EL('feedback');
+    feedback.textContent=s;feedback.hidden=false;
+    clearTimeout(notice.message);
+    notice.message=setTimeout(()=>feedback.hidden=true,2200);
+    return;
+  }
+  let el=EL('toast');el.textContent=s;el.classList.add('show');clearTimeout(notice._h);notice._h=setTimeout(()=>el.classList.remove('show'),2500);}
 function safe(s){return String(s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
 function fmtTime(){let hr=Math.floor(S.minute/60)%24,m=Math.floor(S.minute%60);return `${String(hr).padStart(2,'0')}:${String(m).padStart(2,'0')}`;}
 const temp=()=>GoldfieldSimulation.temperature(S);
@@ -125,35 +132,56 @@ function advance(minutes){
   updateHUD();
   return true;
 }
-function updateHUD(){if(!S)return;EL('temp').textContent=`${temp()}°F`;EL('dateText').textContent=`1896. ${new Date(Date.UTC(1896,3,11)+S.day*86400000).getUTCMonth()+1}. ${String(new Date(Date.UTC(1896,3,11)+S.day*86400000).getUTCDate()).padStart(2,'0')} · ${fmtTime()}`;EL('cashText').textContent=`$${nf(S.cash)}`;for(let [id,v] of [['hp',S.health],['food',S.hunger],['water',S.water]]){EL(id+'Bar').style.width=`${cap(v,0,100)}%`;EL(id+'Text').textContent=Math.round(v);EL(id+'Bar').style.background=v<22?'#e35a45':v<48?'#d6a44a':'linear-gradient(90deg,#508a5c,#90c68a)';}EL('clueText').textContent=`${S.clues.length} / 6`;EL('dayCount').textContent=`${S.day}일차`;EL('cluePieces').querySelectorAll('i').forEach((e,i)=>e.classList.toggle('got',hasClue(i)));let q=(S.victory||S.flags.claimed)?'황금의 주인이 되었습니다!':S.found?'금을 감정소에 신고해 소유권을 등록하세요.':S.clues.length>=4?'지도에 희미하게 표시된 ★ 부근의 광산을 수색하세요.':`전설의 금광에 관한 단서 ${S.clues.length}/6개. 살롱, 신문사, 동굴, 시금소에서 조사하세요.`;EL('questText').textContent=q;}
+function updateHUD(){if(!S)return;EL('temp').textContent=`${temp()}°F`;EL('dateText').textContent=S.day+'일 · '+fmtTime();EL('cashText').textContent=`$${nf(S.cash)}`;for(let [id,v] of [['hp',S.health],['food',S.hunger],['water',S.water]]){EL(id+'Bar').style.width=`${cap(v,0,100)}%`;EL(id+'Text').textContent=Math.round(v);EL(id+'Bar').style.background=v<22?'#e35a45':v<48?'#d6a44a':'linear-gradient(90deg,#508a5c,#90c68a)';}EL('clueText').textContent=`${S.clues.length} / 6`;EL('dayCount').textContent=`${S.day}일차`;EL('cluePieces').querySelectorAll('i').forEach((e,i)=>e.classList.toggle('got',hasClue(i)));let q=(S.victory||S.flags.claimed)?'황금의 주인이 되었습니다!':S.found?'금을 감정소에 신고해 소유권을 등록하세요.':S.clues.length>=4?'지도에 희미하게 표시된 ★ 부근의 광산을 수색하세요.':`전설의 금광에 관한 단서 ${S.clues.length}/6개. 살롱, 신문사, 동굴, 시금소에서 조사하세요.`;EL('questText').textContent=q;}
 function addClue(i,why){if(hasClue(i))return;S.clues.push(i);S.clues.sort();log(`단서 획득: ${CLUES[i]}. ${why||''}`);notice(`지도 조각을 찾았습니다! (${S.clues.length}/6)`);tone(760,.18,'triangle');setTimeout(()=>tone(980,.22,'triangle'),160);updateHUD();save();}
 function canCarry(key,count=1){let used=Object.entries(S.inv).reduce((t,[k,v])=>t+(ITEM[k]?.weight||1)*v,0)+S.ore.length*2;return used+(ITEM[key]?.weight||1)*count<=24+S.burros*18;}
 function addItem(key,n=1){if(!canCarry(key,n)){notice('짐이 무겁습니다. 나귀를 구입하거나 짐을 비우세요.');return false;}S.inv[key]=(S.inv[key]||0)+n;if(key==='canteen')S.fullCanteen=Math.min(S.inv.canteen,S.fullCanteen+n);if(key==='ammo')S.ammo+=6*n;return true;}
 function buy(key){let it=ITEM[key];if(!it)return;if(S.cash<it.price){notice('돈이 부족합니다.');return;}if(!canCarry(key)){notice('짐 무게 제한 초과');return;}S.cash-=it.price;addItem(key);if(!advance(3))return;tone(680,.12,'sine');log(`${it.name} 구입. -$${it.price}`);showFacility('store');}
 function useItem(key){if(S.gameOver||S.victory)return;if((S.inv[key]||0)<1)return;if(key==='ration'){S.hunger=cap(S.hunger+34,0,100);S.inv.ration--;if(!advance(7))return;notice('육포를 먹었습니다.');}else if(key==='canteen'){if(S.fullCanteen<1){notice('빈 수통입니다. 강에서 채우세요.');return;}S.fullCanteen--;S.water=cap(S.water+51,0,100);if(!advance(3))return;notice('물을 마셨습니다.');}else if(key==='antivenom'){if(!S.flags.poison){notice('독에 중독된 상태가 아닙니다.');return;}S.flags.poison=false;S.health=cap(S.health+30,0,100);S.inv.antivenom--;notice('독이 해독되었습니다.');}else {notice('이 아이템은 해당 장소에서 자동으로 사용합니다.');return;}tone(510,.15);updateHUD();showInventory();save();}
-function setActions(title,desc,buttons=[]){EL('actionTitle').textContent=title;EL('actionDesc').textContent=desc;let el=EL('actionBtns');el.innerHTML='';buttons.forEach((b,i)=>{let bt=document.createElement('button');bt.className='btn '+(b.primary?'btn-gold':'')+' btn-small';bt.textContent=b.label;bt.disabled=!!b.disabled;bt.onclick=()=>{if(!paused()&&bt.isConnected)b.run()};el.appendChild(bt)});}
+function setActions(title,desc,buttons=[]){EL('actionTitle').textContent=title;EL('actionDesc').textContent=desc;let el=EL('actionBtns');el.innerHTML='';buttons.forEach((b,i)=>{let bt=document.createElement('button');bt.className='btn '+(b.primary?'btn-gold':'')+' btn-small';bt.textContent=b.label;bt.disabled=!!b.disabled;bt.onclick=()=>{if(!paused()&&bt.isConnected){cancelWalk();b.run()}};el.appendChild(bt)});}
 function zone(name,hint){EL('zoneLabel').textContent=name;EL('stageHint').textContent=hint;}
-function refreshScene(){if(!S)return;S.scene=scene;miniGame=null;target=null;EL('targetHint').classList.remove('show');
-if(scene==='town'){zone('GOLDFIELD · 골드필드 마을','← → 걷기 · E 건물 · M 야외');setActions('골드필드의 중심가','상점에서 장비를 준비하고 현상수배 포스터와 술집 소문을 확인하세요.',[{label:'🌵 사막으로 떠나기',primary:true,run:()=>goWorld()},{label:'🛒 잡화점',run:()=>openFacility('store')},{label:'🍺 살롱',run:()=>openFacility('saloon')},{label:'⛏ 금 감정소',run:()=>openFacility('assay')}]);}
-if(scene==='world'){zone('SUPERSTITION · 슈퍼스티션 황야','WASD 이동 · E 주변 관찰 · M 지도');setActions('자유 탐험 · 황야','강을 찾아 사금을 채취하거나 산기슭에서 동굴을 찾으세요.',[{label:'◎ 주변 살피기 [E]',primary:true,run:interact},{label:'⛺ 야영',run:camp},{label:'🏠 빠른 마을 귀환',run:returnTown},{label:'🗺 지도',run:showMap}]);}
-if(scene==='river'){zone('SALT RIVER · 강가','흐르는 물에서 생존 자원을 확보하세요.');setActions('흐르는 물','접시와 낚싯줄을 활용하면 물과 식량, 자금을 구할 수 있습니다.',[{label:'🥘 사금 채취',primary:true,run:()=>startMini('pan')},{label:'🎣 낚시',run:()=>startMini('fish')},{label:'💧 물 채우기',run:refill},{label:'↶ 황야',run:goWorld}]);}
-if(scene==='cave'){let c=S.caves[S.curCave];zone(c?.id===S.special?'? · 수상한 오래된 갱도':`오래된 갱도 #${(S.curCave||0)+1}`,`← → 이동 · E 채굴 · 층 ${S.caveLevel+1}/3`);setActions('어둠 속에서 채굴','광맥은 무작위로 나타납니다. 곡괭이·랜턴·밧줄을 준비하세요.',[{label:'⛏ 곡괭이 휘두르기 [E]',primary:true,run:interact},{label:'🪜 아래층으로',run:descend},{label:'↶ 광산 밖으로',run:leaveCave},{label:'🔦 가방',run:showInventory}]);}
+function refreshScene(){if(!S)return;document.body.classList.remove('intro');
+S.scene=scene;miniGame=null;cancelWalk();cancelPress();
+EL('touchAction').disabled=!['town','world','cave','river','treasure','combat'].includes(scene);
+EL('touchAction').textContent=scene==='combat'?'사격':'행동';
+const bg={river:'river-painting',cave:'mine-painting',combat:'desert',ending:S.victory?'treasure-painting':'desert',treasure:'treasure-painting',camp:'camp-painting'}[scene];
+EL('stage').style.setProperty('--backdrop',bg?'url("'+imgs[bg].src+'")':'none');
+
+if(scene==='town'){zone('GOLDFIELD · 골드필드 마을','간판을 누르면 걸어서 방문합니다');setActions('골드필드의 중심가','상점에서 장비를 준비하고 현상수배 포스터와 술집 소문을 확인하세요.',[{label:'황야로',primary:true,run:()=>goWorld()},{label:'잡화점',run:()=>visit('store')},{label:'살롱',run:()=>visit('saloon')},{label:'감정소',run:()=>visit('assay')}]);}
+if(scene==='world'){zone('SUPERSTITION · 슈퍼스티션 황야','WASD 이동 · E 주변 관찰 · M 지도');setActions('자유 탐험 · 황야','강을 찾아 사금을 채취하거나 산기슭에서 동굴을 찾으세요.',[{label:'조사',primary:true,run:interact},{label:'야영',run:camp},{label:'귀환',run:returnTown},{label:'지도',run:showMap}]);}
+if(scene==='river'){zone('SALT RIVER · 강가','흐르는 물에서 생존 자원을 확보하세요.');setActions('흐르는 물','접시와 낚싯줄을 활용하면 물과 식량, 자금을 구할 수 있습니다.',[{label:'사금',primary:true,run:()=>startMini('pan')},{label:'낚시',run:()=>startMini('fish')},{label:'급수',run:refill},{label:'황야',run:goWorld}]);}
+if(scene==='cave'){let c=S.caves[S.curCave];zone(c?.id===S.special?'? · 수상한 오래된 갱도':`오래된 갱도 #${(S.curCave||0)+1}`,`← → 이동 · E 채굴 · 층 ${S.caveLevel+1}/3`);setActions('어둠 속에서 채굴','광맥은 무작위로 나타납니다. 곡괭이·랜턴·밧줄을 준비하세요.',[{label:'채굴',primary:true,run:interact},{label:'사다리',run:descend},{label:'나가기',run:leaveCave},{label:'가방',run:showInventory}]);}
 if(scene==='interior'){zone('GOLDFIELD · '+(FACS.find(x=>x.id===S.facility)?.label||'실내'),'건물 안 · ESC로 나가기');setActions('마을 시설 이용 중','필요한 장비, 현상금, 소문과 광석을 확인하세요.',[{label:'◎ 서비스 메뉴',primary:true,run:()=>showFacility(S.facility)},{label:'↶ 거리로 나오기',run:exitFacility}]);}
-if(scene==='combat'){zone('⚠ 황야의 위험','빠른 대응 · SPACE 조준 사격');setActions('위험한 조우',S.combat?.kind==='snake'?'독사에게 물리지 않도록 조심하세요.':'무법자와 총격전입니다. 명중 타이밍을 노리세요.',[{label:'🎯 쏘기 [Space]',primary:true,run:shoot},{label:'↶ 도주',run:runAway}]);}
+if(scene==='combat'){zone('⚠ 황야의 위험','빠른 대응 · SPACE 조준 사격');setActions('위험한 조우',S.combat?.kind==='snake'?'독사에게 물리지 않도록 조심하세요.':'무법자와 총격전입니다. 명중 타이밍을 노리세요.',[{label:'사격',primary:true,run:shoot},{label:'도주',run:runAway}]);}
 if(scene==='treasure'){zone('THE MOTHERLODE · 전설의 광산','황금빛 비밀의 방');setActions('잊힌 금광의 심장','엄청난 금맥이 벽 전체를 뒤덮고 있습니다.',[{label:S.found?'발견한 금맥 확인':'✦ 금광 발견!',primary:true,run:discoverMotherlode},{label:'↶ 돌아가기',run:()=>{scene='cave';refreshScene()}}]);}
-if(scene==='camp'){zone('황야의 밤 · 야영지','휴식으로 기력을 회복하세요.');setActions('모닥불 옆의 밤','짐을 정리하고 잠시 쉬었다 갈 수 있습니다.',[{label:'☾ 8시간 수면',primary:true,run:sleepCamp},{label:'🥩 식사',run:()=>useItem('ration')},{label:'↶ 탐험 계속',run:goWorld}]);}
+if(scene==='camp'){zone('황야의 밤 · 야영지','휴식으로 기력을 회복하세요.');setActions('모닥불 옆의 밤','짐을 정리하고 잠시 쉬었다 갈 수 있습니다.',[{label:'8시간 수면',primary:true,run:sleepCamp},{label:'식사',run:()=>useItem('ration')},{label:'계속',run:goWorld}]);}
 if(scene==='ending'){zone(S.victory?'발견의 영광':'모험 종료','새로운 여행은 언제든 시작할 수 있습니다.');setActions('당신의 여정',S.victory?'전설 속 미스터리는 끝났지만 황야에는 아직 모험이 남아 있습니다.':'다음 모험에서는 더 신중히 보급품을 관리하세요.',[{label:'새 모험 시작',primary:true,run:newGame},...(S.victory?[{label:'이어 탐험하기',run:continueAdventure}]:[])]);}}
 function goWorld(){if(!S)return;scene='world';S.facility=null;closeModal();refreshScene();save();}
 function returnTown(){let min=Math.max(20,Math.round(d2(S.x,S.y,TOWN.x,TOWN.y)/12));if(!advance(min))return;if(S.gameOver)return;log(`안내 표식을 따라 ${min}분 걸어 마을로 귀환했습니다.`);enterTown();}
 function enterTown(){scene='town';S.x=TOWN.x;S.y=TOWN.y;refreshScene();log('골드필드로 돌아왔습니다.');save();}
+function visit(id){approach(FACS.find(f=>f.id===id))}
 function openFacility(id){if(scene==='combat')return;S.facility=id;scene='interior';refreshScene();showFacility(id);}
 function exitFacility(){closeModal();scene='town';refreshScene();save();}
 function blockBackground(block){
   document.querySelectorAll('#app > :not(#modal)').forEach(el=>el.inert=block);
   EL('saveWarning').inert=block;
 }
-function openModal(html,action){resetInput();blockBackground(true);EL('modalContent').innerHTML=html;modalAction=action||null;EL('modal').hidden=false;EL('modalClose').focus({preventScroll:true});}
-function closeModal(){timer.reset();blockBackground(false);EL('modal').hidden=true;modalAction=null;canvas.focus({preventScroll:true});}
+// Only informational views participate in history. A purchase or poker hand
+// must never be replayed by going back.
+let historyFrames=[];
+function browse(open){
+  const restore=panels.snapshot(),action=modalAction;
+  if(historyFrames.length>=8)historyFrames.shift();
+  historyFrames.push(()=>{modalAction=action;restore()});
+  open();
+}
+EL('back').onclick=()=>{
+  historyFrames.pop()?.();
+  EL('back').hidden=!historyFrames.length;
+  EL('modalClose').focus({preventScroll:true});
+};
+function openModal(html,action){EL('back').hidden=!historyFrames.length;resetInput();EL('toast').classList.remove('show');blockBackground(true);modalAction=action||null;panels.open(html);EL('modalClose').focus({preventScroll:true});}
+function closeModal(){historyFrames=[];EL('back').hidden=true;EL('feedback').hidden=true;timer.reset();blockBackground(false);EL('modal').hidden=true;modalAction=null;canvas.focus({preventScroll:true});}
 EL('modalClose').onclick=()=>{closeModal();if(scene==='interior')exitFacility();};EL('modal').addEventListener('click',e=>{if(e.target===EL('modal')){closeModal();if(scene==='interior')exitFacility();}});
 EL('modalContent').addEventListener('click',e=>{let el=e.target.closest('[data-act]');if(el&&modalAction){let fn=modalAction;fn(el.dataset.act,el.dataset.arg||'',el);}});
 function showFacility(id){if(!S)return;let body='',fn=()=>{};
@@ -171,10 +199,10 @@ function assay(){if(!S.ore.length)return notice('감정할 광석이 없습니�
 function sleepSaloon(){if(S.cash<5)return notice('숙박비 $5가 부족합니다.');S.cash-=5;S.day++;S.minute=9*60;S.energy=100;S.health=cap(S.health+25,0,100);S.hunger=cap(S.hunger-16,0,100);S.water=cap(S.water-11,0,100);log('살롱에서 하룻밤을 보내고 개운하게 눈을 떴습니다.');exitFacility();notice('아침 9시. 새로운 하루입니다.');save();}
 function weight(){return Object.entries(S.inv).reduce((sum,[k,v])=>sum+(ITEM[k]?.weight||1)*v,0)+S.ore.length*2;}
 function showInventory(){if(!S)return;let items=Object.entries(S.inv).filter(([,n])=>n>0);openModal(`<h2>▣ 탐광인의 가방</h2><p>적재 중량 ${weight()} / ${24+18*S.burros} · 광석 ${S.ore.length}자루 · 금전 $${nf(S.cash)} · 예금 $${nf(S.bank)} · 현상수배범 ${S.bounty}명</p><div class="dialog-grid">${items.map(([k,n])=>`<div class="inv-row"><span class="item-icon">${iconHTML(k)}</span><div class="desc"><b>${ITEM[k]?.name||k} × ${n}</b><small>${k==='canteen'?`물이 든 수통 ${S.fullCanteen}/${n}`:k==='ammo'?`현재 총알 ${S.ammo}발`:ITEM[k]?.desc||''}</small></div><button class="btn btn-small" data-act="use" data-arg="${k}">사용</button></div>`).join('')}</div><div class="note">채광한 광석 자루 ${S.ore.length}개 · 예상 판매 가격 $${S.ore.reduce((a,b)=>a+b.value,0)} · 나귀 적재량 포함</div><p class="minor">식량과 수통은 여기서 사용합니다. 마을 감정소에서 금을 판매하세요.</p>`,(a,b)=>{if(a==='use')useItem(b);});}
-function showMap(){if(!S)return;let out=document.createElement('canvas');out.width=1050;out.height=680;paintMap(out.getContext('2d'),1050,680,true);let html=`<h2>🗺 황야의 탐험 지도</h2><p>◆ 현재 위치 · ● 골드필드 · 진한 갈색 표식은 발견한 갱도입니다. 4개 이상 단서 수집 시 전설의 금광 근처가 표시됩니다.</p><div id="mapSlot"></div><div class="choices"><button class="btn btn-gold" data-act="clues">◈ 수집 단서 보기</button><button class="btn" data-act="return">닫기</button></div>`;openModal(html,a=>{if(a==='clues')showClues();else closeModal();});out.className='big-map';out.setAttribute('aria-label','탐험 지도');EL('mapSlot').append(out);}
-function showClues(){if(!S)return;openModal(`<h2>◈ 전설의 금광 · 지도 조각</h2><p>하나하나 모은 단서들이 저 뾰족한 봉우리의 비밀을 밝히고 있습니다. 전설의 광산을 찾아 황금을 등록하세요.</p><div class="clue-list">${CLUES.map((c,i)=>`<div class="${hasClue(i)?'':'unknown'}">${hasClue(i)?'✦':'◇'} ${hasClue(i)?safe(c):'아직 찾지 못한 낡은 지도 조각'}</div>`).join('')}</div><div class="note">산기슭의 열린 갱도를 깊이 탐험하세요. 광산에서 곡괭이를 휘두르며 지도 조각도 찾을 수 있습니다.</div><div class="choices"><button class="btn btn-gold" data-act="map">지도 확인</button></div>`,a=>a==='map'&&showMap());}
-function journal(){openModal(`<h2>▤ 모험 수첩</h2><p>1896년 골드필드에서 시작한 전설의 황금 찾기. 발견한 광산 ${S.caves.filter(c=>c.visited).length}/${S.caves.length}개 · 모은 단서 ${S.clues.length}/6</p><div class="clue-list">${S.logs.slice(0,35).map(x=>`<div><small>${x.day}일차 · ${x.time}</small><div>${safe(x.txt)}</div></div>`).join('')}</div><div class="choices"><button class="btn" data-act="clues">지도 단서</button></div>`,a=>a==='clues'&&showClues());}
-function help(){openModal(`<h2>⊕ 플레이 방법 · 탐험 안내서</h2><p class="lead">이 게임은 1989년 Magnetic Images의 고전 <i>Lost Dutchman Mine</i>에서 영향을 받아 새로 제작한 비공식 팬 리메이크입니다. 원작 파일은 포함하지 않습니다.</p><h3>조작법</h3><p><b>← → ↑ ↓ / WASD</b> : 이동 · <b>E 또는 스페이스</b> : 조사/상호작용 · <b>1~4</b> : 행동 버튼 · <b>M</b> : 지도 · <b>I</b> : 가방 · <b>J</b> : 수첩 · <b>F6</b> : 저장 · <b>ESC</b> : 메뉴 닫기.</p><h3>모험의 순서</h3><p>① 상점에서 곡괭이, 랜턴, 밧줄, 식량을 구입하세요. ② 황야의 강에서는 수통을 채우고 사금을 채취할 수 있습니다. ③ 산기슭 동굴에서 광석과 지도를 찾고 금 감정소에서 광석을 팔아 자금을 확보하세요. ④ 살롱 포커, 신문사, 수배범, 올드 네드에게서 지도를 모으세요. ⑤ 전설의 갱도 심층에서 황금을 찾고 감정소로 돌아와 소유권을 등록하세요.</p><h3>생존과 채굴 미니게임</h3><p>사금 채취·낚시·곡괭이질 시 움직이는 지침이 <b>황금색 목표 구간</b>에 올 때 <b>스페이스</b>나 타이밍 버튼을 누르면 성공입니다. 밤에는 상점 문이 닫힙니다. 살롱에서 자고 아침을 맞으세요. 생존 능력치가 낮으면 가방에서 육포와 수통을 사용하세요.</p><div class="note">오프라인 실행: 압축을 풀고 index.html을 Chrome에서 여세요. 자동 저장은 브라우저 localStorage에 이루어집니다. 원작을 현대적으로 재해석한 게임이므로 일부 세부 규칙과 지형은 새롭게 구성했습니다.</div>`,()=>{});}
+function showMap(){if(!S)return;let out=document.createElement('canvas');out.width=1050;out.height=680;paintMap(out.getContext('2d'),1050,680,true);let html=`<h2>🗺 황야의 탐험 지도</h2><p>◆ 현재 위치 · ● 골드필드 · 진한 갈색 표식은 발견한 갱도입니다. 4개 이상 단서 수집 시 전설의 금광 근처가 표시됩니다.</p><div id="mapSlot"></div><div class="choices"><button class="btn btn-gold" data-act="clues">◈ 수집 단서 보기</button><button class="btn" data-act="return">닫기</button></div>`;openModal(html,a=>{if(a==='clues')browse(showClues);else closeModal();});out.className='big-map';out.setAttribute('aria-label','탐험 지도');EL('mapSlot').append(out);panels.paginate();}
+function showClues(){if(!S)return;openModal(`<h2>◈ 전설의 금광 · 지도 조각</h2><p>하나하나 모은 단서들이 저 뾰족한 봉우리의 비밀을 밝히고 있습니다. 전설의 광산을 찾아 황금을 등록하세요.</p><div class="clue-list">${CLUES.map((c,i)=>`<div class="${hasClue(i)?'':'unknown'}">${hasClue(i)?'✦':'◇'} ${hasClue(i)?safe(c):'아직 찾지 못한 낡은 지도 조각'}</div>`).join('')}</div><div class="note">산기슭의 열린 갱도를 깊이 탐험하세요. 광산에서 곡괭이를 휘두르며 지도 조각도 찾을 수 있습니다.</div><div class="choices"><button class="btn btn-gold" data-act="map">지도 확인</button></div>`,a=>a==='map'&&browse(showMap));}
+function journal(){openModal(`<h2>▤ 모험 수첩</h2><p>1896년 골드필드에서 시작한 전설의 황금 찾기. 발견한 광산 ${S.caves.filter(c=>c.visited).length}/${S.caves.length}개 · 모은 단서 ${S.clues.length}/6</p><div class="clue-list">${S.logs.map(x=>`<div><small>${x.day}일차 · ${x.time}</small><div>${safe(x.txt)}</div></div>`).join('')}</div><div class="choices"><button class="btn" data-act="clues">지도 단서</button></div>`,a=>a==='clues'&&browse(showClues));}
+function help(){openModal(`<h2>⊕ 플레이 방법 · 탐험 안내서</h2><p class="lead">이 게임은 1989년 Magnetic Images의 고전 <i>Lost Dutchman Mine</i>에서 영향을 받아 새로 제작한 비공식 팬 리메이크입니다. 원작 파일은 포함하지 않습니다.</p><h3>조작법</h3><p>땅을 누르면 걷고, 간판·광맥·사다리·강을 누르면 도착 후 행동합니다. 목적지를 다시 누르거나 취소할 수 있습니다.</p><p><b>← → ↑ ↓ / WASD</b> : 이동 · <b>E 또는 스페이스</b> : 조사/상호작용 · <b>1~4</b> : 행동 버튼 · <b>M</b> : 지도 · <b>I</b> : 가방 · <b>J</b> : 수첩 · <b>F6</b> : 저장 · <b>ESC</b> : 메뉴 닫기.</p><h3>모험의 순서</h3><p>① 상점에서 곡괭이, 랜턴, 밧줄, 식량을 구입하세요. ② 황야의 강에서는 수통을 채우고 사금을 채취할 수 있습니다. ③ 산기슭 동굴에서 광석과 지도를 찾고 금 감정소에서 광석을 팔아 자금을 확보하세요. ④ 살롱 포커, 신문사, 수배범, 올드 네드에게서 지도를 모으세요. ⑤ 전설의 갱도 심층에서 황금을 찾고 감정소로 돌아와 소유권을 등록하세요.</p><h3>생존과 채굴 미니게임</h3><p>사금 채취·낚시·곡괭이질 시 움직이는 지침이 <b>황금색 목표 구간</b>에 올 때 <b>스페이스</b>나 타이밍 버튼을 누르면 성공입니다. 살롱에서 자고 아침을 맞으세요. 생존 능력치가 낮으면 가방에서 육포와 수통을 사용하세요.</p><div class="note">오프라인 실행: 압축을 풀고 index.html을 Chrome에서 여세요. 자동 저장은 브라우저 localStorage에 이루어집니다. 원작을 현대적으로 재해석한 게임이므로 일부 세부 규칙과 지형은 새롭게 구성했습니다.</div>`,()=>{});}
 function riverY(x){return 640+Math.sin(x/260)*139+Math.sin(x/116)*39;}
 function onRiver(x,y){return Math.abs(y-riverY(x))<96;}
 function nearCave(){if(!S)return -1;let idx=S.caves.findIndex(c=>d2(S.x,S.y,c.x,c.y)<78);return idx;}
@@ -185,13 +213,13 @@ else if(scene==='cave'){let c=S.caves[S.curCave];if(S.caveX>1040){descend();retu
 else if(scene==='river'){startMini('pan');}else if(scene==='combat')shoot();else if(scene==='treasure')discoverMotherlode();}
 function enterCave(i){if(!own('lantern')||!own('matches')){notice('랜턴과 성냥이 없으면 동굴이 너무 어둡습니다.');}let c=S.caves[i];S.curCave=i;S.caveX=150;S.caveLevel=0;if(!c.visited){c.visited=true;log(`${i+1}번 오래된 갱도 입구를 발견했습니다.`);if(!advance(15))return;}scene='cave';refreshScene();save();}
 function leaveCave(){scene='world';S.caveLevel=0;if(!advance(8))return;refreshScene();save();}
-function descend(){if(scene!=='cave')return;if(S.caveX<1030){notice('오른쪽 끝 사다리로 가까이 가세요.');S.caveX=1030;return;}if(S.caveLevel>=2){if(S.curCave===S.special){scene='treasure';refreshScene();log('이상한 균열 너머, 환상적인 황금빛이 새어 나옵니다.');tone(990,.35);return;}notice('더 아래로 내려갈 길이 보이지 않습니다.');return;}if(S.caveLevel>=1&&!own('rope')){notice('수직 갱도를 건너려면 밧줄이 필요합니다.');return;}S.caveLevel++;S.caveX=990;if(S.curCave===S.special && S.caveLevel===2 && !S.flags.rockfall){S.flags.rockfall=true;S.health=cap(S.health-12,0,100);log('전설의 갱도에서 낙석이 쏟아집니다! 생명력 -12.');notice('⚠ 낙석! 재빨리 몸을 피했습니다.');}else if(random()<.075){S.health=cap(S.health-5,0,100);log('불안정한 바위가 떨어졌습니다. 생명력 -5.');}if(!advance(28))return;S.energy=cap(S.energy-5,0,100);tone(260,.15,'square');refreshScene();}
+function descend(){if(scene!=='cave')return;if(S.caveX<1030){walk(1110,0,descend);return;}if(S.caveLevel>=2){if(S.curCave===S.special){scene='treasure';refreshScene();log('이상한 균열 너머, 환상적인 황금빛이 새어 나옵니다.');tone(990,.35);return;}notice('더 아래로 내려갈 길이 보이지 않습니다.');return;}if(S.caveLevel>=1&&!own('rope')){notice('수직 갱도를 건너려면 밧줄이 필요합니다.');return;}S.caveLevel++;S.caveX=990;if(S.curCave===S.special && S.caveLevel===2 && !S.flags.rockfall){S.flags.rockfall=true;S.health=cap(S.health-12,0,100);log('전설의 갱도에서 낙석이 쏟아집니다! 생명력 -12.');notice('⚠ 낙석! 재빨리 몸을 피했습니다.');}else if(random()<.075){S.health=cap(S.health-5,0,100);log('불안정한 바위가 떨어졌습니다. 생명력 -5.');}if(!advance(28))return;S.energy=cap(S.energy-5,0,100);tone(260,.15,'square');refreshScene();}
 function oreNodes(c,level){return [{x:325},{x:545},{x:770}].filter((n,i)=>!(c.broken[level+'-'+n.x]));}
 function discoverMotherlode(){if(S.found){scene='cave';refreshScene();notice('이미 조사한 금맥입니다.');return;}S.found=true;let v=410+Math.round(random()*220);S.ore.push({value:v,grade:'전설의 황금'});if(!hasClue(5))addClue(5,'마지막 갱도 벽에 새겨진 야코프 발츠의 표식을 발견했습니다.');log(`전설의 금광에서 $${v} 상당의 순금을 채취했습니다!`);scene='cave';S.caveLevel=2;notice('금광을 찾았습니다! 금 감정소에서 채광권을 등록하세요!');refreshScene();save();}
 function refill(){S.water=100;S.fullCanteen=S.inv.canteen||0;if(!advance(8))return;log('차가운 강물을 마시고 수통을 가득 채웠습니다.');notice('갈증 해소 + 수통 보충 완료');tone(680,.15);save();}
 function camp(){if(scene!=='world')return;scene='camp';refreshScene();save();}
 function sleepCamp(){if(!own('ration')){notice('먹을 것이 없어 장시간 야영할 수 없습니다.');return;}S.inv.ration--;if(!advance(480))return;S.energy=100;S.health=cap(S.health+16,0,100);if(S.water>20)S.water-=7;S.hunger=cap(S.hunger+17,0,100);log('작은 불을 피우고 밤을 보냈습니다.');goWorld();save();}
-function startMini(kind){if(!S||miniGame)return;if(kind==='pan'&&!own('pan'))return notice('잡화점에서 사금 접시를 구입해야 합니다.');if(kind==='fish'&&!own('fishing'))return notice('잡화점에서 낚싯줄을 구입해야 합니다.');if(kind==='mine'&&!own('pick'))return notice('곡괭이가 없습니다.');if(kind==='mine'&&S.ore.length>=15+S.burros*10)return notice('광석 짐이 너무 많습니다.');miniGame={kind,count:0,wins:0,phase:0,speed:kind==='fish'?1.9:2.45,goal:.5+random()*.2-.1};setActions(kind==='pan'?'🥘 사금 채취':'🎣 낚시',kind==='mine'?'곡괭이를 내려칠 정확한 타이밍을 맞추세요.':'지침이 금색 구간에 도달할 때 타이밍 버튼을 누르세요.',[{label:'⚡ 지금! [Space]',primary:true,run:strike},{label:'중지',run:()=>{miniGame=null;refreshScene()}}]);zone(kind==='pan'?'강가 · 사금 접시':kind==='fish'?'강가 · 낚시':`깊은 갱도 · 채굴`,'황금색 목표 구간에서 스페이스');}
+function startMini(kind){if(!S||miniGame)return;cancelWalk();if(kind==='pan'&&!own('pan'))return notice('잡화점에서 사금 접시를 구입해야 합니다.');if(kind==='fish'&&!own('fishing'))return notice('잡화점에서 낚싯줄을 구입해야 합니다.');if(kind==='mine'&&!own('pick'))return notice('곡괭이가 없습니다.');if(kind==='mine'&&S.ore.length>=15+S.burros*10)return notice('광석 짐이 너무 많습니다.');miniGame={kind,count:0,wins:0,phase:0,speed:kind==='fish'?1.9:2.45,goal:.5+random()*.2-.1};setActions(kind==='pan'?'🥘 사금 채취':kind==='mine'?'⛏ 채굴':'🎣 낚시',kind==='mine'?'곡괭이를 내려칠 정확한 타이밍을 맞추세요.':'지침이 금색 구간에 도달할 때 타이밍 버튼을 누르세요.',[{label:'지금!',primary:true,run:strike},{label:'중지',run:()=>{miniGame=null;refreshScene()}}]);zone(kind==='pan'?'강가 · 사금 접시':kind==='fish'?'강가 · 낚시':`깊은 갱도 · 채굴`,'황금색 목표 구간에서 스페이스');}
 function strike(){if(!miniGame)return;let m=miniGame,meter=(Math.sin(m.phase)+1)/2,good=Math.abs(meter-m.goal)<.12;m.count++;if(good){m.wins++;tone(590+m.wins*85,.1,'triangle');burst(780,400,10,'#f8d075');}else tone(220,.11,'sawtooth');
 if(m.count>=5){let score=m.wins,kind=m.kind;miniGame=null;if(kind==='pan'){let richest=.42+((Math.sin(S.x*.011)+1)/2)*.87;let value=Math.max(0,Math.round((score*7+random()*8)*richest));if(value>0){S.ore.push({value,grade:'사금'});log(`사금을 채취했습니다. 광석 자루 예상 가치 $${value}.`);}else log('사금 접시에 모래만 남았습니다.');if(!advance(45))return;notice(`사금 채취 종료 · $${value} 상당 발견`);}
 if(kind==='fish'){let k=Math.floor(S.x/260),stock=S.fishStock[k]??5;if(score>=2&&stock>0){S.fishStock[k]=stock-1;if(addItem('ration',1)){log('강에서 물고기를 잡아 식량을 확보했습니다.');notice('물고기 획득! 육포/식량 +1');}}else notice(stock<=0?'이 구역은 물고기가 거의 없습니다.':'물고기가 낚싯줄을 빠져나갔습니다.');if(!advance(42))return;}
@@ -233,10 +261,10 @@ function drawRiverWaves(ybase=585){let tt=t*.8;for(let i=0;i<58;i++){let x=hash(
 function nightFilter(){if(!S||scene==='ending')return;let hour=S.minute/60,shade=hour>=20||hour<5?.65:hour>=18?cap((hour-18)/2*.65,0,.65):hour<7?cap((7-hour)/2*.55,0,.55):0;if(shade){ctx.fillStyle=`rgba(8,17,39,${shade})`;ctx.fillRect(0,0,W,H);if(shade>.42){ctx.globalAlpha=(shade-.36)*2;starfield(82);ctx.globalAlpha=1;}}}
 function drawTown(){img('town',0,0,W,H);let hour=S.minute/60;if(hour>17||hour<7){for(let f of FACS){ctx.save();ctx.shadowColor='#ffbd60';ctx.shadowBlur=30;ctx.fillStyle='rgba(245,162,74,.35)';ctx.fillRect(f.x-34,310,70,16);ctx.restore();}}
 for(let i=0;i<5;i++){let x=(i*238+260+Math.sin(t*.32+i)*52)%1380-30,y=470+Math.sin(t+i)*9;sprite('npc-sprites',i%4,t*2.3+i,x,y,74,93,i%2===0);}
-let moving=keys.has('arrowleft')||keys.has('arrowright')||keys.has('a')||keys.has('d')||moves.size>0;sprite('prospector-sprites',moving?0:1,moving?t*9:t*1.8,S.townX,628,143,181,keys.has('arrowleft')||keys.has('a')||moves.has('left'));
+let moving=keys.has('arrowleft')||keys.has('arrowright')||keys.has('a')||keys.has('d')||!!target;sprite('prospector-sprites',moving?0:1,moving?t*9:t*1.8,S.townX,628,143,181,keys.has('arrowleft')||keys.has('a')||S.walkFacing===-1);
 for(let f of FACS){let isNear=Math.abs(S.townX-f.x)<125,pulse=isNear?Math.sin(t*3)*3:0;ctx.save();ctx.shadowBlur=isNear?18:5;ctx.shadowColor='#ffcd6d';ctx.beginPath();ctx.arc(f.x,383,7+pulse,0,Math.PI*2);ctx.fillStyle=isNear?'#ffe097':'#cea054';ctx.fill();ctx.restore();pill(f.x,315,f.label,isNear);}
 ctx.fillStyle='#1a100d33';ctx.fillRect(0,635,W,85);nightFilter();}
-function drawWorld(){ctx.fillStyle='#c99459';ctx.fillRect(0,0,W,H);let zoom=1.1,offX=S.x-W/(2*zoom),offY=S.y-H/(2*zoom);ctx.save();ctx.scale(zoom,zoom);ctx.translate(-offX,-offY);img('overhead',0,0,WORLD_W,WORLD_H);
+function drawWorld(){ctx.fillStyle='#c99459';ctx.fillRect(0,0,W,H);let offX=S.x-W/(2*zoom),offY=S.y-H/(2*zoom);ctx.save();ctx.scale(zoom,zoom);ctx.translate(-offX,-offY);img('overhead',0,0,WORLD_W,WORLD_H);
 // Sand strata and mesas, procedurally repeatable across the world.
 let x0=Math.floor((offX-100)/92),x1=Math.ceil((offX+W/zoom+100)/92),y0=Math.floor((offY-100)/88),y1=Math.ceil((offY+H/zoom+100)/88);
 for(let gx=x0;gx<=x1;gx++)for(let gy=y0;gy<=y1;gy++){let x=gx*92,y=gy*88,rrn=hash(gx,gy,S.seed);if(rrn<.30){ctx.fillStyle=rrn>.16?'#b67c4f16':'#dfab6018';ctx.beginPath();ctx.ellipse(x+38,y+40,53+rrn*38,13+rrn*25,rrn*3,0,Math.PI*2);ctx.fill();}}
@@ -254,7 +282,7 @@ for(let cave of S.caves){let dx=cave.x,dy=cave.y;if(dx<offX-95||dx>offX+W/zoom+9
 ctx.fillStyle='#72513d66';ctx.beginPath();ctx.arc(TOWN.x,TOWN.y,125,0,Math.PI*2);ctx.fill();ctx.fillStyle='#4e3527';ctx.fillRect(TOWN.x-70,TOWN.y-48,120,64);ctx.fillStyle='#b58a59';ctx.fillRect(TOWN.x-81,TOWN.y-65,140,27);ctx.fillStyle='#d2a76c';ctx.fillRect(TOWN.x+30,TOWN.y-88,50,90);pill(TOWN.x,TOWN.y-100,'GOLDFIELD',nearTown());
 // Animal travelers and prospector
 for(let i=0;i<3;i++){let x=470+i*550,y=1240+Math.sin(t*.33+i*2)*130;if(x>offX-200&&x<offX+W/zoom+200&&y>offY-160&&y<offY+H/zoom+160){sprite('wildlife-sprites',0,t*5+i,x,y,82,105,i%2===0);}}
-sprite('prospector-sprites',(keys.size||moves.size||target)?0:1,(keys.size||moves.size||target)?t*9:t*2,S.x,S.y,94,121,S.walkFacing===-1);
+sprite('prospector-sprites',(keys.size||target)?0:1,(keys.size||target)?t*9:t*2,S.x,S.y,94,121,S.walkFacing===-1);
 ctx.restore();ctx.fillStyle='#29170b40';ctx.fillRect(0,H-68,W,68);if(nearTown())text(640,686,'E · 골드필드로 들어가기',17);else if(onRiver(S.x,S.y))text(640,686,'E · 강가에서 사금 채취 / 낚시',17);else if(nearCave()>=0)text(640,686,'E · 오래된 광산 조사',17);nightFilter();}
 function drawRiver(){
  img('river-painting',0,0,W,H,.96);
@@ -266,7 +294,7 @@ function drawRiver(){
  ctx.save();ctx.fillStyle='#070d164f';ctx.beginPath();ctx.ellipse(334,611,118,26,0,0,7);ctx.fill();ctx.restore();
  sprite('prospector-sprites',act,miniGame?t*10:t*2,336,604,208,260);
  for(let i=0;i<19;i++){let x=145+hash(i,89)*620,y=568+hash(i,90)*110;ctx.fillStyle='rgba(240,249,230,.35)';ctx.beginPath();ctx.arc(x+3*Math.sin(t*3+i),y,2+hash(i,91)*3,0,7);ctx.fill();}
- ctx.restore();if(miniGame)drawMinigame();nightFilter();}
+ ctx.restore();nightFilter();}
 function drawCave(){let c=S.caves[S.curCave];img('mine-painting',0,0,W,H,.97);let gr=ctx.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#100e1673');gr.addColorStop(.7,'#261c1d7a');gr.addColorStop(1,'#302015b2');ctx.fillStyle=gr;ctx.fillRect(0,0,W,H);
 // Side-scrolling cave rock silhouettes with etched stalactites.
 for(let i=0;i<44;i++){let x=i*39,top=35+hash(i,14,S.seed)*62;ctx.fillStyle='#46342d';ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x+26,0);ctx.lineTo(x+18,top);ctx.closePath();ctx.fill();ctx.fillStyle='#6e4c37aa';ctx.fillRect(x,top*.6,4,top*.32);}
@@ -277,15 +305,23 @@ for(let node of [325,545,770]){let already=c.broken[S.caveLevel+'-'+node],gold=!
 // Ladder and shaft, glowing rope
 ctx.fillStyle='#090b10';ctx.fillRect(1067,180,130,410);ctx.strokeStyle='#936c42';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(1106,180);ctx.lineTo(1106,569);ctx.moveTo(1152,180);ctx.lineTo(1152,569);ctx.stroke();ctx.lineWidth=5;for(let yy=230;yy<=562;yy+=39){ctx.beginPath();ctx.moveTo(1107,yy);ctx.lineTo(1152,yy);ctx.stroke();}pill(1130,166,S.caveLevel===2?'최심부 균열':'아래층 사다리',Math.abs(S.caveX-1130)<100);
 if(S.caveLevel>0){for(let j=0;j<4;j++)sprite('wildlife-sprites',2,t*11+j,180+j*276+Math.sin(t+j)*50,200+Math.cos(t*1.7+j)*45,84,105);}
-let mode=miniGame?.kind==='mine'?2:((keys.size||moves.size)?0:1);sprite('prospector-sprites',mode,mode===2?t*11:(keys.size||moves.size)?t*8:t*2,S.caveX,590,165,206,S.walkFacing===-1);
+let mode=miniGame?.kind==='mine'?2:((keys.size||target)?0:1);sprite('prospector-sprites',mode,mode===2?t*11:(keys.size||target)?t*8:t*2,S.caveX,590,165,206,S.walkFacing===-1);
 text(65,55,`지하 ${S.caveLevel+1}층`,19,'#ffdfa2','left');if(!own('lantern')||!own('matches')){ctx.fillStyle='rgba(0,0,0,.48)';ctx.fillRect(0,0,W,H);text(640,300,'랜턴과 성냥이 없어 사방이 어둡습니다.',20,'#fff1ba');}
-if(miniGame)drawMinigame();}
+}
 function drawCombat(){img('desert',0,0,W,H);ctx.fillStyle='#270c0c55';ctx.fillRect(0,0,W,H);ctx.fillStyle='#21140999';ctx.fillRect(0,518,W,202);let c=S.combat;if(!c)return;sprite('prospector-sprites',5,t*10,285,619,235,293);if(c.kind==='bandit')sprite('npc-sprites',0,t*8,c.foeX,610,235,292,true);else sprite('wildlife-sprites',c.kind==='snake'?1:3,t*10,c.foeX,610,230,288);
 text(640,113,c.kind==='bandit'?'무법자 습격!':c.kind==='snake'?'독사 주의!':'전갈 습격!',34,'#ffe6a7');text(640,153,`상대 체력 ${'◆'.repeat(c.hp)} · 탄약 ${S.ammo}발`,18);ctx.save();ctx.strokeStyle='#ffe3a9';ctx.lineWidth=3;ctx.beginPath();ctx.arc(835,360,37,0,2*Math.PI);ctx.moveTo(835,302);ctx.lineTo(835,335);ctx.moveTo(835,385);ctx.lineTo(835,421);ctx.moveTo(777,360);ctx.lineTo(811,360);ctx.moveTo(861,360);ctx.lineTo(895,360);ctx.stroke();ctx.restore();text(640,685,'움직이는 적이 조준선 가운데 오면 SPACE / 사격 버튼',16);}
 function drawCamp(){img('camp-painting',0,0,W,H,.98);ctx.fillStyle='#0b0f2144';ctx.fillRect(0,0,W,H);starfield(99);drawRock(180,585,3.8);for(let i=0;i<12;i++){let x=700+Math.sin(t*2.7+i)*29,y=580-Math.abs(Math.sin(t*4+i*3))*120-10;ctx.fillStyle=i%2?'#ffdb63':'#eb7c32';ctx.beginPath();ctx.moveTo(x,y-30);ctx.lineTo(x-13,y+23);ctx.lineTo(x+12,y+23);ctx.fill();}ctx.fillStyle='#ffb44a55';ctx.beginPath();ctx.ellipse(700,605,190,65,0,0,7);ctx.fill();sprite('prospector-sprites',1,t*1.8,466,583,236,295);if(S.burros>0)sprite('wildlife-sprites',0,t*3,1022,620,230,284);text(640,125,'☾ 황야의 깊은 밤',36);}
 function drawTreasure(){img('treasure-painting',0,0,W,H,.96);let gl=ctx.createRadialGradient(800,400,10,800,400,600);gl.addColorStop(0,'#ffda537b');gl.addColorStop(1,'#06020490');ctx.fillStyle=gl;ctx.fillRect(0,0,W,H);for(let i=0;i<110;i++){let x=30+hash(i,4)*1220,y=170+hash(i,5)*520;ctx.fillStyle=`rgba(255,210,81,${.2+.7*Math.abs(Math.sin(t*2+i))})`;ctx.beginPath();ctx.arc(x,y,1+hash(i,6)*5,0,7);ctx.fill();}sprite('prospector-sprites',1,t*2,370,610,260,315);text(640,115,'THE MOTHERLODE',43,'#ffe18b');text(640,160,'전설 속 네덜란드인의 황금 광산',26,'#fff1c0');}
 function drawInterior(){img(S.facility==='saloon'?'saloon-painting':S.facility==='assay'?'mine-painting':'town',0,0,W,H,.82);ctx.fillStyle='#22130975';ctx.fillRect(0,0,W,H);let type=S.facility,fl=FACS.find(x=>x.id===type);ctx.fillStyle='#21150adb';rr(245,465,790,130,11);ctx.fill();ctx.strokeStyle='#ad7841';ctx.lineWidth=3;ctx.stroke();text(640,513,fl?.label||'실내',40,'#fbd38a');text(640,565,'시설 메뉴에서 다양한 서비스를 이용하세요.',18,'#ead1a5');sprite('npc-sprites',type==='saloon'?2:type==='assay'?1:type==='jail'?3:0,t*2,176,609,208,260);}
-function drawMinigame(){if(!miniGame)return;let m=miniGame,pos=(Math.sin(m.phase)+1)/2,barX=389,barY=245,barW=512;ctx.save();ctx.fillStyle='#100e0cf2';ctx.strokeStyle='#d3a658';ctx.lineWidth=4;rr(314,169,670,223,13);ctx.fill();ctx.stroke();text(645,211,m.kind==='pan'?'🥘 사금을 걸러내는 중…':m.kind==='fish'?'🎣 찌를 당겨 물고기 잡기…':'⛏ 돌 속의 금맥 캐기…',25);ctx.fillStyle='#5a4631';rr(barX,254,barW,42,8);ctx.fill();ctx.fillStyle='#cba45b';rr(barX+barW*(m.goal-.12),257,barW*.24,36,5);ctx.fill();ctx.strokeStyle='#fff9d9';ctx.lineWidth=6;ctx.beginPath();ctx.moveTo(barX+pos*barW,241);ctx.lineTo(barX+pos*barW,306);ctx.stroke();text(645,355,`명중 ${m.wins}회 / 도전 ${m.count}/5 · 황금 구간에 맞춰 누르세요`,17,'#fff1be');ctx.restore();}
+function drawMinigame(){
+  if(EL('timing').hidden===!!miniGame)EL('timing').hidden=!miniGame;
+  if(!miniGame)return;
+  const {phase,goal,wins,count}=miniGame;
+  EL('needle').style.left=(Math.sin(phase)+1)*50+'%';
+  EL('goal').style.left=(goal-.12)*100+'%';
+  const score='명중 '+wins+'회 · 시도 '+count+' / 5';
+  if(EL('score').textContent!==score)EL('score').textContent=score;
+}
 function drawEnding(){img(S.victory?'treasure-painting':'desert',0,0,W,H);ctx.fillStyle='#0d0806a9';ctx.fillRect(0,0,W,H);text(640,268,S.victory?'✦ LEGENDARY GOLD DISCOVERED ✦':'THE END',46,'#fbd582');text(640,328,S.victory?'전설의 금광을 찾아냈습니다!':'황야에서 쓰러졌습니다.',32,'#ffe8bf');}
 function drawTitle(){ctx.save();const z=1.02+Math.sin(t*.08)*.014;ctx.translate(W/2,H/2);ctx.scale(z,z);ctx.translate(-W/2,-H/2);img('title',0,0,W,H);ctx.restore();let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2c1b1270');g.addColorStop(.5,'#170f0b22');g.addColorStop(1,'#150b09bd');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);}
 function paintMap(gc,w,h,large){let base=imgs.parchment;if(base.complete&&base.naturalWidth)gc.drawImage(base,0,0,w,h);else{gc.fillStyle='#dec496';gc.fillRect(0,0,w,h);}const px=x=>x/WORLD_W*w,py=y=>y/WORLD_H*h;gc.save();gc.lineCap='round';gc.strokeStyle='#7b9c99';gc.lineWidth=large?20:7;gc.beginPath();for(let i=0;i<=WORLD_W;i+=15){let x=px(i),y=py(riverY(i));i===0?gc.moveTo(x,y):gc.lineTo(x,y);}gc.stroke();gc.strokeStyle='#e5cf98';gc.lineWidth=large?8:3;gc.beginPath();gc.moveTo(px(0),py(1590));gc.quadraticCurveTo(px(820),py(1230),px(1480),py(960));gc.quadraticCurveTo(px(2000),py(940),px(2300),py(490));gc.stroke();
@@ -294,42 +330,374 @@ for(let i=0;i<125;i++){let xx=1300+hash(i,18,S?.seed||0)*1500,yy=hash(i,14,S?.se
 if(S){gc.fillStyle='#684b32';for(let c of S.caves){if(!c.visited)continue;let x=px(c.x),y=py(c.y);gc.beginPath();gc.arc(x,y,large?7:2.6,0,7);gc.fill();}if(S.clues.length>=4){let c=S.caves[S.special],x=px(c.x),y=py(c.y);gc.strokeStyle='#b23a22';gc.lineWidth=large?4:2;gc.beginPath();gc.arc(x,y,large?35:10,0,7);gc.stroke();gc.fillStyle='#bd4c27';gc.font=`bold ${large?27:9}px serif`;gc.fillText('★',x-10,y-10);}
 gc.fillStyle='#6f4429';gc.beginPath();gc.arc(px(TOWN.x),py(TOWN.y),large?13:5,0,7);gc.fill();gc.fillStyle='#e9d69d';gc.fillRect(px(TOWN.x)-(large?6:2),py(TOWN.y)-(large?6:2),large?12:4,large?12:4);gc.fillStyle='#bd302b';gc.beginPath();gc.moveTo(px(S.x),py(S.y)-(large?13:6));gc.lineTo(px(S.x)-(large?8:4),py(S.y)+(large?7:4));gc.lineTo(px(S.x)+(large?8:4),py(S.y)+(large?7:4));gc.closePath();gc.fill();if(large){gc.fillStyle='#77522c';gc.font='bold 24px serif';gc.fillText('GOLDFIELD',px(TOWN.x)-30,py(TOWN.y)+40);gc.font='italic 22px serif';gc.fillText('Superstition Mountains',px(1680),py(190));}}
 gc.restore();}
-function renderMap(){mc.clearRect(0,0,mini.width,mini.height);paintMap(mc,mini.width,mini.height,false);}
-function draw(){ctx.clearRect(0,0,W,H);if(!S||scene==='title')drawTitle();else if(scene==='town')drawTown();else if(scene==='world')drawWorld();else if(scene==='river')drawRiver();else if(scene==='cave')drawCave();else if(scene==='combat')drawCombat();else if(scene==='treasure')drawTreasure();else if(scene==='camp')drawCamp();else if(scene==='interior')drawInterior();else if(scene==='ending')drawEnding();if(S&&scene!=='title')drawParticles(.016);}
-function update(dt){t+=dt;if(!S||S.gameOver||S.victory)return;dust(dt);if(miniGame){miniGame.phase+=dt*miniGame.speed;return;}if(scene==='combat'){combatTick(dt);return;}
-const k=(...names)=>names.some(n=>keys.has(n)||moves.has(n)),left=k('arrowleft','a','left'),right=k('arrowright','d','right'),up=k('arrowup','w','up'),down=k('arrowdown','s','down');let vx=Number(right)-Number(left),vy=Number(down)-Number(up);if(vx&&vy){vx*=.7071;vy*=.7071;}
-if(scene==='town'&&(vx||vy)){S.townX=cap(S.townX+vx*dt*237,65,1215);S.walkFacing=vx<0?-1:vx>0?1:S.walkFacing;if(!advance(dt*1.9))return;}
-if(scene==='world'){if(target&&(vx||vy))target=null;if(target&&!vx&&!vy){let dx=target.x-S.x,dy=target.y-S.y,dist=Math.hypot(dx,dy);if(dist<17)target=null;else {vx=dx/dist;vy=dy/dist;}}if(vx||vy){let slow=onRiver(S.x,S.y)?.72:1,sp=(S.energy<20?92:185)*slow,dx=vx*dt*sp,dy=vy*dt*sp,oldX=S.x,oldY=S.y;S.x=cap(S.x+dx,40,WORLD_W-40);S.y=cap(S.y+dy,40,WORLD_H-40);if(vx)S.walkFacing=vx<0?-1:1;let len=d2(oldX,oldY,S.x,S.y);S.walkDist+=len;if(!advance(len/15.5))return;if(S.walkDist>250&&!onRiver(S.x,S.y)&&!nearTown()&&random()<dt*.033){S.walkDist=-400;spawnDanger();}}
+function renderMap(){if(!mini.getClientRects().length)return;mc.clearRect(0,0,mini.width,mini.height);paintMap(mc,mini.width,mini.height,false);}
+function draw() {
+  camera.frame(
+    scene,
+    scene === 'town' ? S.townX : scene === 'cave' ? S.caveX : scene === 'river' ? 360 : 640,
+  );
+  drawMinigame();
+  const info =
+    scene === 'combat' && S.combat ? '상대 체력 ' + S.combat.hp + ' · 탄약 ' + S.ammo + '발' : '';
+  if (EL('combatInfo').textContent !== info) EL('combatInfo').textContent = info;
+  ctx.clearRect(0, 0, W, H);
+  if (!S || scene === 'title') drawTitle();
+  else if (scene === 'town') drawTown();
+  else if (scene === 'world') drawWorld();
+  else if (scene === 'river') drawRiver();
+  else if (scene === 'cave') drawCave();
+  else if (scene === 'combat') drawCombat();
+  else if (scene === 'treasure') drawTreasure();
+  else if (scene === 'camp') drawCamp();
+  else if (scene === 'interior') drawInterior();
+  else if (scene === 'ending') drawEnding();
+  routeMarker();
+  if (S && scene !== 'title') drawParticles(0.016);
 }
-if(scene==='cave'&&(vx||vy)){S.caveX=cap(S.caveX+vx*dt*180,83,1130);if(vx)S.walkFacing=vx<0?-1:1;if(!advance(dt*1.7))return;}
-if(scene==='cave'&&S.flags.poison&&random()<dt*.07){
-  S.health=cap(S.health-1,0,100);
-  if(!S.health)endGame(false,'독이 온몸에 퍼졌습니다.');
+function update(dt) {
+  t += dt;
+  if (!S || S.gameOver || S.victory) return;
+  dust(dt);
+  if (miniGame) {
+    miniGame.phase += dt * miniGame.speed;
+    return;
+  }
+  if (scene === 'combat') {
+    combatTick(dt);
+    return;
+  }
+  move(dt);
+  if (scene === 'cave' && S.flags.poison && random() < dt * 0.07) {
+    S.health = cap(S.health - 1, 0, 100);
+    if (!S.health) endGame(false, '독이 온몸에 퍼졌습니다.');
+  }
 }
+function loop(time) {
+  const dt = timer.step(time, paused());
+  frameN++;
+  if (dt) update(dt);
+  draw();
+  if (frameN % 12 === 0) {
+    renderMap();
+    if (S) updateHUD();
+  }
+  requestAnimationFrame(loop);
 }
-function loop(time){const dt=timer.step(time,paused());frameN++;if(dt)update(dt);draw();if(frameN%12===0){renderMap();if(S)updateHUD();}requestAnimationFrame(loop);}
-function stageCoord(e){let r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width*W,y:(e.clientY-r.top)/r.height*H};}
-canvas.addEventListener('pointermove',e=>{mouseStage=stageCoord(e);pointer.active=true;});
-canvas.addEventListener('pointerleave',()=>{pointer.active=false;});
-canvas.addEventListener('click',e=>{if(!S||paused())return;let p=stageCoord(e);canvas.focus();if(scene==='town'){let hit=FACS.find(f=>Math.abs(p.x-f.x)<85&&p.y>258&&p.y<455);if(hit){openFacility(hit.id);return;}S.townX=cap(p.x,65,1215);}
-else if(scene==='world'){let zoom=1.1,wx=S.x-W/(2*zoom)+p.x/zoom,wy=S.y-H/(2*zoom)+p.y/zoom;target={x:cap(wx,35,WORLD_W-35),y:cap(wy,35,WORLD_H-35)};}
-else if(scene==='combat')shoot();else if(miniGame)strike();else if(scene==='cave'){S.caveX=cap(p.x,80,1130);}
+const camera = gameCamera(EL('stage'), canvas);
+const panels = gamePanels(EL);
+const zoom = 1.1;
+const cancelPress = bindStage(canvas, camera.point, tap);
+function cancelWalk() {
+  target = null;
+  EL('cancelMove').disabled = true;
+}
+function walk(x, y, run) {
+  if (paused() || miniGame || !S) return;
+  if (scene === 'world') target = { x: cap(x, 40, WORLD_W - 40), y: cap(y, 40, WORLD_H - 40), run };
+  else if (scene === 'town' || scene === 'cave')
+    target = { x: scene === 'town' ? cap(x, 65, 1215) : cap(x, 83, 1130), run };
+  else return;
+  EL('cancelMove').disabled = false;
+}
+function approach(f) {
+  walk(f.x, 0, () => openFacility(f.id));
+}
+function choose(matches) {
+  cancelWalk();
+  if (matches.length === 1) return matches[0].run();
+  openModal(
+    '<h2>어디로 갈까요?</h2><div class="choices">' +
+      matches.map((item, i) => '<button data-act="' + i + '">' + item.name + '</button>').join('') +
+      '</div>',
+    (i) => {
+      closeModal();
+      matches[Number(i)].run();
+    },
+  );
+}
+function tap(p) {
+  if (!S || paused() || S.gameOver || S.victory) return;
+  canvas.focus({ preventScroll: true });
+  if (miniGame) return strike();
+  if (scene === 'town') {
+    const hits = FACS.filter((f) => Math.abs(p.x - f.x) < 60 && p.y >= 285 && p.y <= 449);
+    if (hits.length) return choose(hits.map((f) => ({ name: f.label, run: () => approach(f) })));
+    walk(p.x);
+  } else if (scene === 'cave') {
+    if (p.x > 1050 && p.y >= 130 && p.y < 590) return walk(1110, 0, descend);
+    const node = oreNodes(S.caves[S.curCave], S.caveLevel).find(
+      (n) => Math.abs(n.x - p.x) < 68 && p.y > 418 && p.y < 580,
+    );
+    if (node) {
+      const side = S.caveX <= node.x ? -1 : 1;
+      return walk(node.x + side * 82, 0, () => {
+        S.walkFacing = -side;
+        interact();
+      });
+    }
+    walk(p.x);
+  } else if (scene === 'world') {
+    const x = S.x + (p.x - W / 2) / zoom,
+      y = S.y + (p.y - H / 2) / zoom;
+    const hits = [];
+    if (Math.abs(x - TOWN.x) < 88 && y > TOWN.y - 119 && y < TOWN.y + 28)
+      hits.push({ name: '골드필드', run: () => walk(TOWN.x, TOWN.y, enterTown) });
+    for (const c of S.caves) {
+      if (Math.abs(x - c.x) < 46 && y > c.y - 74 && y < c.y + 24)
+        hits.push({ name: '갱도 ' + (c.id + 1), run: () => walk(c.x, c.y, () => enterCave(c.id)) });
+    }
+    if (Math.abs(y - riverY(x)) < 72)
+      hits.push({ name: '강가', run: () => walk(x, riverY(x), interact) });
+    if (hits.length) return choose(hits);
+    walk(x, y);
+  }
+}
+function routeMarker() {
+  if (!target) return;
+  const world = scene === 'world';
+  const ax = world ? W / 2 : scene === 'town' ? S.townX : S.caveX;
+  const ay = world ? H / 2 : scene === 'town' ? 628 : 590;
+  const bx = world ? ax + (target.x - S.x) * zoom : target.x;
+  const by = world ? ay + (target.y - S.y) * zoom : ay;
+  ctx.save();
+  ctx.shadowColor = '#291306';
+  ctx.shadowBlur = 4;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#fff1b0';
+  ctx.setLineDash([8, 9]);
+  ctx.beginPath();
+  ctx.moveTo(ax, ay);
+  ctx.lineTo(bx, by);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.beginPath();
+  ctx.ellipse(bx, by, 22, 12, 0, 0, Math.PI * 2);
+  ctx.fillStyle = '#b87a2366';
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+function move(dt) {
+  const down = (...names) => names.some((n) => keys.has(n));
+  const world = scene === 'world',
+    town = scene === 'town';
+  if (!world && !town && scene !== 'cave') return;
+  let vx = Number(down('arrowright', 'd')) - Number(down('arrowleft', 'a'));
+  let vy = world ? Number(down('arrowdown', 's')) - Number(down('arrowup', 'w')) : 0;
+  const x = world ? S.x : town ? S.townX : S.caveX,
+    y = world ? S.y : 0;
+  const speed = world ? (S.energy < 20 ? 92 : 185) * (onRiver(x, y) ? 0.72 : 1) : town ? 237 : 180;
+  if (vx || vy) cancelWalk();
+  if (target) {
+    vx = target.x - x;
+    vy = world ? target.y - y : 0;
+  }
+  const distance = Math.hypot(vx, vy);
+  if (!distance && !target) return;
+  const step = target ? Math.min(distance, speed * dt) : speed * dt;
+  const dx = (vx * step) / (distance || 1),
+    dy = (vy * step) / (distance || 1);
+  if (vx) S.walkFacing = Math.sign(vx);
+  if (world) {
+    S.x = cap(x + dx, 40, WORLD_W - 40);
+    S.y = cap(y + dy, 40, WORLD_H - 40);
+    const len = d2(x, y, S.x, S.y);
+    S.walkDist += len;
+    if (!advance(len / 15.5)) return;
+    if (len && S.walkDist > 250 && !onRiver(S.x, S.y) && !nearTown() && random() < dt * 0.033) {
+      S.walkDist = -400;
+      spawnDanger();
+      return;
+    }
+  } else {
+    const pos = town ? cap(x + dx, 65, 1215) : cap(x + dx, 83, 1130);
+    if (town) S.townX = pos;
+    else S.caveX = pos;
+    if (!advance((Math.abs(pos - x) / speed) * (town ? 1.9 : 1.7))) return;
+  }
+  if (target && step >= distance) {
+    const run = target.run;
+    cancelWalk();
+    run?.();
+  }
+}
+function more() {
+  if (!S) return;
+  const options = [
+    ['탐험 수첩', journal],
+    ['수집 단서', showClues],
+    ['도움말', help],
+    [EL('soundBtn').textContent, () => EL('soundBtn').click()],
+    ['전체 화면', () => EL('fullBtn').click()],
+  ];
+  if (scene === 'town' || scene === 'world')
+    options.unshift(['휴식 / 캠프', () => EL('restBtn').click()]);
+  openModal(
+    '<h2>탐험 메뉴</h2><div class="choices">' +
+      options.map(([label], n) => '<button data-act="' + n + '">' + label + '</button>').join('') +
+      '</div><p>' +
+      safe(EL('actionDesc').textContent) +
+      '</p>',
+    (i) => {
+      const run = options[i][1];
+      if ([journal, showClues, help].includes(run)) browse(run);
+      else {
+        closeModal();
+        run();
+      }
+    },
+  );
+}
+EL('more').onclick = more;
+EL('cancelMove').onclick = cancelWalk;
+EL('titleSave').onclick = openLedger;
+EL('fold').onclick = () => {
+  const folded = document.body.classList.toggle('folded');
+  EL('fold').textContent = folded ? '지도 펼치기' : '지도 접기';
+  EL('fold').setAttribute('aria-expanded', !folded);
+};
+window.addEventListener('keydown', (e) => {
+  let key = e.key.toLowerCase();
+  let block = ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'space', 'f6'];
+  if (EL('ledger').open || document.hidden || blurred) return;
+  if (key === ' ' && e.target.matches?.('button:focus-visible')) return;
+  if (block.includes(key) && EL('modal').hidden) e.preventDefault();
+  if (!EL('modal').hidden) {
+    if (key === 'escape') {
+      if (historyFrames.length) EL('back').click();
+      else EL('modalClose').click();
+    }
+    return;
+  }
+  keys.add(key);
+  if (!S || e.repeat) return;
+  if (key === 'escape') {
+    if (target) return cancelWalk();
+    if (miniGame) return refreshScene();
+    if (scene === 'interior') exitFacility();
+    else if (scene === 'river' || scene === 'camp') goWorld();
+    else if (scene === 'cave') leaveCave();
+  }
+  if (key === 'e' || key === ' ') actionTouch();
+  if (key === 'm') showMap();
+  if (key === 'i') showInventory();
+  if (key === 'j') journal();
+  if (key === 'f6') {
+    if (save()) notice('모험이 저장되었습니다.');
+  }
+  if (['1', '2', '3', '4'].includes(key)) {
+    let buttons = [...EL('actionBtns').children];
+    buttons[Number(key) - 1]?.click();
+  }
 });
-window.addEventListener('keydown',e=>{let key=e.key.toLowerCase();let block=['arrowup','arrowdown','arrowleft','arrowright',' ','space','f6'];if(EL('ledger').open||document.hidden||blurred)return;if(block.includes(key)&&EL('modal').hidden)e.preventDefault();if(!EL('modal').hidden){if(key==='escape'){closeModal();if(scene==='interior')exitFacility();}return;}keys.add(key);if(!S)return;if(e.repeat&&(key==='e'||key===' '))return;if(key==='escape'){if(scene==='interior')exitFacility();else if(scene==='river'||scene==='camp')goWorld();else if(scene==='cave')leaveCave();}if(key==='e')interact();if(key===' '){if(miniGame)strike();else if(scene==='combat')shoot();else interact();}if(key==='m')showMap();if(key==='i')showInventory();if(key==='j')journal();if(key==='f6'){if(save())notice('모험이 저장되었습니다.');}if(['1','2','3','4'].includes(key)){let buttons=[...EL('actionBtns').children];buttons[Number(key)-1]?.click();}});
-window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
-let blurred=false;
-function resetInput(){keys.clear();moves.clear();timer.reset();}
-function paused(){return blurred||document.hidden||!EL('modal').hidden||EL('ledger').open;}
-window.addEventListener('blur',()=>{blurred=true;resetInput()});
-window.addEventListener('focus',()=>{blurred=false;resetInput()});
-document.addEventListener('visibilitychange',resetInput);
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+let blurred = false;
+function resetInput() {
+  keys.clear();
+  cancelPress();
+  timer.reset();
+}
+function paused() {
+  return blurred || document.hidden || !EL('modal').hidden || EL('ledger').open;
+}
+window.addEventListener('blur', () => {
+  blurred = true;
+  resetInput();
+});
+window.addEventListener('focus', () => {
+  blurred = false;
+  resetInput();
+});
+document.addEventListener('visibilitychange', resetInput);
 
-EL('startBtn').onclick=newGame;EL('continueBtn').onclick=()=>{if(!load()&&!saves.blocked())notice('저장된 모험이 없습니다.');};EL('helpBtn').onclick=help;EL('saveBtn').onclick=()=>{openLedger();};EL('mapExpandBtn').onclick=showMap;mini.onclick=showMap;EL('cluesBtn').onclick=showClues;EL('restBtn').onclick=()=>{if(!S)return;if(scene==='world')camp();else if(scene==='town')openFacility('saloon');else notice('야영은 황야에서만 가능합니다.');};EL('fullBtn').onclick=()=>{if(!document.fullscreenElement)EL('app').requestFullscreen?.().catch(()=>notice('전체 화면을 사용할 수 없습니다.'));else document.exitFullscreen?.();};EL('soundBtn').onclick=()=>{soundOn=!soundOn;EL('soundBtn').textContent=soundOn?'♫ 소리 끄기':'♪ 소리 켜기';tone(730,.17,'triangle');};
-for(let bt of document.querySelectorAll('[data-panel]'))bt.onclick=()=>{if(!S)return;if(bt.dataset.panel==='inventory')showInventory();if(bt.dataset.panel==='map')showMap();if(bt.dataset.panel==='journal')journal();};
-function actionTouch(){if(miniGame)strike();else if(scene==='combat')shoot();else interact();}
-EL('touchAction').addEventListener('click',actionTouch);document.querySelectorAll('[data-move]').forEach(b=>{let d=b.dataset.move;b.addEventListener('pointerdown',e=>{e.preventDefault();moves.add(d);b.setPointerCapture(e.pointerId)});const off=()=>moves.delete(d);b.addEventListener('pointerup',off);b.addEventListener('pointercancel',off);b.addEventListener('lostpointercapture',off);});
-if(window.matchMedia?.('(pointer:coarse)').matches||window.innerWidth<650)document.body.classList.add('mobile');
-try{EL('continueBtn').hidden=!saves.load().state;}catch{warnSave();}
-EL('titleOverlay').hidden=false;EL('statline').style.opacity='.8';setActions('1896년 애리조나의 황야가 부릅니다.','새 게임을 시작해 전설의 황금을 찾아보세요.');requestAnimationFrame(loop);
-window.GoldfieldDebug={newGame,load,save,scene:()=>scene,state:()=>S,setScene:(s)=>{scene=s;refreshScene()},walkTo:(x,y)=>{if(S){S.x=x;S.y=y;scene='world';refreshScene()}},enterCave,addClue,pokerRank,assay,startMini};
+EL('startBtn').onclick = newGame;
+EL('continueBtn').onclick = () => {
+  if (!load() && !saves.blocked()) notice('저장된 모험이 없습니다.');
+};
+EL('helpBtn').onclick = help;
+EL('saveBtn').onclick = () => {
+  openLedger();
+};
+EL('mapExpandBtn').onclick = showMap;
+mini.onclick = showMap;
+EL('cluesBtn').onclick = showClues;
+EL('restBtn').onclick = () => {
+  if (!S) return;
+  if (scene === 'world') camp();
+  else if (scene === 'town') visit('saloon');
+  else notice('야영은 황야에서만 가능합니다.');
+};
+EL('fullBtn').onclick = () => {
+  if (!document.fullscreenElement)
+    document.documentElement
+      .requestFullscreen?.()
+      .catch(() => notice('전체 화면을 사용할 수 없습니다.'));
+  else document.exitFullscreen?.();
+};
+EL('soundBtn').onclick = () => {
+  soundOn = !soundOn;
+  EL('soundBtn').textContent = soundOn ? '♫ 소리 끄기' : '♪ 소리 켜기';
+  tone(730, 0.17, 'triangle');
+};
+for (let bt of document.querySelectorAll('[data-panel]'))
+  bt.onclick = () => {
+    if (!S) return;
+    if (bt.dataset.panel === 'inventory') showInventory();
+    if (bt.dataset.panel === 'map') showMap();
+    if (bt.dataset.panel === 'journal') journal();
+  };
+function actionTouch() {
+  if (paused() || !S) return;
+  cancelWalk();
+  if (miniGame) strike();
+  else if (scene === 'combat') shoot();
+  else interact();
+}
+EL('touchAction').onclick = actionTouch;
+EL('modal').addEventListener('keydown', (e) => {
+  if (e.key !== 'Tab') return;
+  const items = [...EL('modal').querySelectorAll('button:enabled')].filter(
+    (b) => b.getClientRects().length,
+  );
+  if (e.shiftKey && document.activeElement === items[0]) {
+    e.preventDefault();
+    items.at(-1).focus();
+  } else if (!e.shiftKey && document.activeElement === items.at(-1)) {
+    e.preventDefault();
+    items[0].focus();
+  }
+});
+try {
+  EL('continueBtn').hidden = !saves.load().state;
+} catch {
+  warnSave();
+}
+EL('titleOverlay').hidden = false;
+setActions('1896년 애리조나의 황야가 부릅니다.', '새 게임을 시작해 전설의 황금을 찾아보세요.');
+requestAnimationFrame(loop);
+window.GoldfieldDebug = {
+  newGame,
+  load,
+  save,
+  scene: () => scene,
+  state: () => S,
+  setScene: (s) => {
+    scene = s;
+    refreshScene();
+  },
+  walkTo: (x, y) => {
+    if (S) {
+      S.x = x;
+      S.y = y;
+      scene = 'world';
+      refreshScene();
+    }
+  },
+  enterCave,
+  addClue,
+  pokerRank,
+  assay,
+  startMini,
+};
+
 })();
