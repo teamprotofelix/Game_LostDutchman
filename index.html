@@ -29,5 +29,21 @@
 </main>
 <div class="dialog-backdrop" id="modal" hidden><div class="dialog"><button class="dialog-close" id="modalClose" aria-label="닫기">×</button><div id="modalContent"></div></div></div>
 </div>
-<script src="js/game.js"></script>
+<button hidden id="saveWarning" role="alert">⚠ 자동 저장 중지 · 복구하기</button>
+<dialog id="ledger" aria-labelledby="ledgerTitle">
+ <form method="dialog"><button aria-label="닫기">×</button></form>
+ <small>✦　GOLDFIELD　/　1896</small>
+ <h2 id="ledgerTitle">탐광인의 기록</h2>
+ <div id="balance"></div>
+ <section>
+  <button id="saveNow">지금 저장</button><button id="backup">이전 기록 복원</button>
+  <button id="exportSave">파일 내보내기</button><button id="importSave">파일 가져오기</button>
+  <button id="legacy">HD 2.0 원본 복원</button>
+ </section>
+ <input type="file" hidden accept=".json,application/json" id="saveFile">
+ <output id="saveStatus" aria-live="polite"></output>
+</dialog>
+<script defer src="js/simulation.js"></script>
+<script defer src="js/storage.js"></script>
+<script defer src="js/game.js"></script>
 </body></html>
