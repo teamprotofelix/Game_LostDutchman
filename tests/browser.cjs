@@ -230,7 +230,10 @@ const before = url.includes("/base/");
       clickSel("#mapExpandBtn");
       const map = !!document.querySelector("#mapSlot canvas");
       clickSel("#modalClose");
-      s.inv.fishing = s.inv.pick = 1;
+      visit(408);
+      clickSel('[data-arg="fishing"]');
+      clickSel('[data-arg="pick"]');
+      clickSel("#modalClose");
       d.setScene("river");
       const finish = () => {
         for (let i = 0; i < 5; i++) clickSel("#actionBtns button");

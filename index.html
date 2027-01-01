@@ -5,6 +5,7 @@
 <meta name="theme-color" content="#15110e"><link rel="icon" href="assets/icon-256.webp" type="image/webp"><meta name="description" content="1896년 애리조나. 강에서 사금을 채취하고 광산을 탐험해 전설의 금광을 찾는 오프라인 HTML5 서부 모험 게임.">
 <title>금광을 찾아서 · Lost Dutchman Mine — HD Edition · Web Remastered</title>
 <link rel="stylesheet" href="css/game.css">
+<link rel="stylesheet" href="css/bags.css">
 </head>
 <body class="intro">
 <div id="app">
@@ -40,7 +41,7 @@
 </main>
 <div class="dialog-backdrop" id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="panelTitle"><header><button id="back" hidden>뒤로</button><h2 id="panelTitle"></h2><button class="dialog-close" id="modalClose" aria-label="닫기">×</button></header>
  <div id="tabs"></div>
- <div id="modalContent"></div>
+ <div id="modalContent"></div><section id="cargo" aria-label="짐 관리"></section>
  <footer><button id="prevPage">← 이전</button><span id="feedback" role="status" hidden></span><output id="pageCount" aria-live="polite"></output><button id="nextPage">다음 →</button></footer></div></div>
 </div>
 <button hidden id="saveWarning" role="alert">⚠ 자동 저장 중지 · 복구하기</button>
@@ -58,6 +59,8 @@
  <output id="saveStatus" aria-live="polite"></output>
 </dialog>
 <script defer src="js/simulation.js"></script>
+<script defer src="js/cargo.js"></script>
+<script defer src="js/bags.js"></script>
 <script defer src="js/storage.js"></script>
 <script defer src="js/viewport.js"></script>
 <script defer src="js/game.js"></script>

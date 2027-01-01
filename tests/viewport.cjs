@@ -160,7 +160,10 @@ async function screens(browser) {
   await p.setViewportSize({ width: 1366, height: 768 });
   await p.evaluate(() => {
     GoldfieldDebug.newGame();
-    Object.assign(GoldfieldDebug.state().inv, { pick: 1, lantern: 1 });
+    GoldfieldDebug.state().townX=408;
+    window.dispatchEvent(new KeyboardEvent('keydown',{key:'e'}));
+    for(const kind of ['pick','lantern'])document.querySelector('[data-arg='+kind+']').click();
+    document.getElementById('modalClose').click();
     GoldfieldDebug.enterCave(1);
   });
   await p.waitForTimeout(300);
