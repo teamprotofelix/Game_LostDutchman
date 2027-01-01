@@ -105,6 +105,10 @@ const GoldfieldStorage = (() => {
     ) {
       throw Error("저장 데이터 형식 오류");
     }
+    if (s.cargo !== undefined) {
+      const cargo = typeof module !== "undefined" ? require("./cargo") : GoldfieldCargo;
+      cargo.validate(s,items);
+    }
     return s;
   }
 
