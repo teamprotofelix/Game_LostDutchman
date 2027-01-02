@@ -268,3 +268,19 @@ test('v2 pre-cargo migration and corruption checks on persisted records', () => 
     assert.throws(() => save.decode(JSON.stringify({ version: 2, state: next })));
   }
 });
+test('shortage stock and cash commit together, then reset at restock', () => {
+  const s = make({ day: 2, post: { due: 2050, choiceDay: 1, helped: false, paid: 35 } });
+  visit(s, 'store');
+  const order = { op: 'buy', kind: 'ration', qty: 1, total: 10, to: 'pack' };
+  reject(s, { ...order, total: 7 });
+  reject(s, order, () => false);
+  for (let i = 0; i < 3; i++) act(s, order);
+  reject(s, order);
+  assert.equal(s.supply.sold, 3);
+  assert.equal(s.cash, 250);
+  s.day++;
+  reject(s, order);
+  act(s, { ...order, total: 5 });
+  assert.deepEqual(s.supply, { day: 3, sold: 1 });
+  assert.equal(s.cash, 245);
+});

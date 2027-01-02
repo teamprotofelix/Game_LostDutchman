@@ -25,6 +25,7 @@ const GoldfieldStorage = (() => {
     const c = s?.combat;
     if (
       !record(s) ||
+      !(typeof module !== "undefined" ? require("./trail") : Willow).validate(s) ||
       !scenes.includes(s.scene) ||
       ![
         "seed",

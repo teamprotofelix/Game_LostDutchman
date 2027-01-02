@@ -89,6 +89,7 @@ const GoldfieldSimulation = (() => {
     while (S.minute >= 1440) {
       S.minute -= 1440;
       S.day++;
+      for (const key of Object.keys(S.fishStock || {})) S.fishStock[key] = Math.min(5, S.fishStock[key] + 2);
       S.flags.heatWave = random(S) < 0.18;
       S.energy = cap(S.energy + 10, 0, 100);
       if (S.debt > 0 && S.day % 4 === 0) S.debt = Math.ceil(S.debt * 1.03);

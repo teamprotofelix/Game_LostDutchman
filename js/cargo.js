@@ -266,7 +266,12 @@ const GoldfieldCargo = (() => {
       check(count(n) && n > 0 && Object.hasOwn(items, c.kind));
       available(to);
       check(to.type === 'pack' || to.type === 'mule');
-      payment(items[c.kind].price * n);
+      if(c.kind==='ration'){
+        const market=(typeof module!=='undefined'?require('./trail'):Willow).market(s);
+        check(n<=market.remaining,'오늘의 육포가 품절됐습니다.');
+        payment(market.price*n);
+        s.supply={day:s.day,sold:(s.supply?.day===s.day?s.supply.sold:0)+n};
+      }else payment(items[c.kind].price * n);
       put(g, to, item(items, c.kind, c.kind === 'ammo' ? 6 * n : n, { full: true }));
       minutes = 3;
       message = items[c.kind].name + ' 구매 · −$' + c.total;

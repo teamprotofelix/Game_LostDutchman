@@ -60,7 +60,7 @@ async function test(browser, touch) {
     await click('#modalClose');
   }
   await stage(465, 610);
-  await p.waitForTimeout(150);
+  await p.waitForFunction(x => GoldfieldDebug.state().townX < x, start);
   const mid = await p.evaluate(() => GoldfieldDebug.state().townX);
   assert.ok(mid > 465 && mid < start);
   await click('#cancelMove');
