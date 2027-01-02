@@ -276,3 +276,66 @@ node tests/performance.cjs "$url" 390 trail
 ### 저장과 롤백
 
 v1 원본과 기존 v2 키를 보존한다. 기존 모험에는 생활 기록이 없어도 된다. 사건, 주민별 신뢰와 기억, 의뢰 분기, 일일 판매량을 저장한다. 롤백 전 저장 JSON을 내보내고 병합 커밋을 되돌린다. PR 05에서 생활 진행을 반영하지 않으므로 업데이트 전 백업을 사용한다.
+
+## PR 07 · 골드필드 원화와 동행 애니메이션, 최종 검수
+
+### 플레이와 변경 파일
+
+- `js/game.js`에서 골드필드 거리의 간판과 출입 위치를 맞췄다. 잡화점·은행·감정소·진료소에서 **실내 둘러보기**로 메뉴를 접어 원화를 볼 수 있다. 화면 아래 버튼으로 서비스를 다시 연다.
+- 나귀가 걷다가 멈추면 풀을 뜯는다. 가방 무게에 따라 안장 짐이 세 단계로 바뀐다. 짐 싣기, 시간대별 그림자, 모래바람과 발자국, 전갈 전투 동작을 추가했다. **생활 → 효과 축소**와 **소리 켜기**를 제공한다.
+- 지도의 **길 찾기**에 가까운 미탐사 갱도와 단서 네 개로 드러난 갱도를 추가했다. 실제 도보 경로를 따라가며 시간과 물을 소모한다. 광맥까지는 **채굴**로 접근한다.
+- `assets/`의 goldfield·rooms·fixtures·actors WebP 네 파일을 추가했다. 이전 강가와 세 개척지 원경, 주민 초상 8개 및 4방향 보행을 이어 쓴다. 시작 장면에 필요한 그림부터 읽고 내륙으로 향할 때 다음 지역과 갱도를 미리 읽는다. `tools/actors.cjs`는 애니메이션 제작용이다. 규격과 출처는 CREDITS.md, 사용법은 README.md에 기록했다.
+
+### 재현 및 결과
+
+저장소 상위 폴더에서 `python3 -m http.server 8754 --bind 127.0.0.1`로 시작한다. Node.js와 Playwright, Chromium이 설치된 환경에서 저장소 루트로 옮겨 아래 명령을 실행한다.
+
+```bash
+url=http://127.0.0.1:8754/Game_LostDutchman/
+for f in js/*.js tools/*.cjs tests/*.cjs; do node --check "$f" || exit 1; done
+node --test tests/*.test.cjs
+for t in browser viewport bags route crossing willow frontier depths site-route life; do
+  node tests/$t.cjs "$url" || exit 1
+done
+CAPTURE=1 node tests/art.cjs "$url"
+for mode in mouse touch; do CAPTURE=1 node tests/finish.cjs "$url" "$mode" || exit 1; done
+for w in 1366 390; do node tests/performance.cjs "$url" "$w" trail || exit 1; done
+```
+
+- 문법 및 단위 30/30 통과. 100개 시드의 두 수위에서 경로를 검사했다. 고정 시드로 1,000회 거래(이동 614, 판매 193, 되사기 193) 후 수량과 가치를 보존했다.
+- 브라우저 회귀 10종 통과. 360×640, 390×844, 844×390, 768×1024, 1024×768, 1366×768, 1920×1080에서 검사한 문서·패널의 1px 초과 넘침, 활성 버튼의 44px 미달 및 중심 가림은 없었다. 회전과 큰 글자 재배치, 구매·저장·복원, 우회, 주민 사건, 갱도 6종도 확인했다.
+- `tests/art.cjs`는 장면과 시각을 고정해 검사한다. 발 위치와 소품 가장자리 오류를 발견해 발 높이와 셀 여백을 수정했다. 보행 32장, 동행·전투 등 48칸, 소품 6칸의 투명 경계와 발 기준, 실내 4곳, 짐 싣기, 전갈, 효과 전환 및 갱도별 소품 검사를 통과했다. 손과 상자의 접점은 캡처로 검토했다.
+
+### 브라우저 화면
+
+[낮](pr07/town.jpg) · [황혼](pr07/dusk.jpg) · [밤](pr07/night.jpg) · [잡화점](pr07/store.jpg) · [은행](pr07/bank.jpg) · [감정소](pr07/assay.jpg) · [진료소](pr07/clinic.jpg)
+
+[짐 싣기](pr07/loading.jpg) · [안장 짐](pr07/pack.jpg) · [사막](pr07/desert.jpg) · [전갈](pr07/scorpion.jpg) · [직선](pr07/mine-0.jpg) · [분기](pr07/mine-1.jpg) · [침수](pr07/mine-2.jpg) · [수직](pr07/mine-3.jpg) · [폐선](pr07/mine-4.jpg) · [붕괴](pr07/mine-5.jpg)
+
+골드필드 화면 크기별 비교 · [360×640](pr07/town-360.jpg) · [390×844](pr07/town-390.jpg) · [844×390](pr07/town-844.jpg) · [768×1024](pr07/town-768.jpg) · [1024×768](pr07/town-1024.jpg) · [1366×768](pr07/town.jpg) · [1920×1080](pr07/town-1920.jpg)
+
+### 성능과 실행 환경
+
+Linux headless Chromium 156.0.8078.79에서 골드필드와 여울 사이를 각 60초씩 단독 측정했다. 황야 진입 직후 Navigation/Resource Timing에 기록된 초기 전송량은 두 환경 모두 4,476,171바이트(4.27MiB)로 5MiB 이내였다. 이후 불러오는 장면까지 포함한 전체 설치 크기와는 다르다.
+
+| 화면 | 평균 fps | p95 프레임 시간 | 목표 대비 |
+|---|---:|---:|---|
+| PC 1366×768 | 58.9 | 16.8ms | 60fps 미달 |
+| 터치 에뮬레이션 390×844 | 59.1 | 16.8ms | 30fps 충족 |
+
+정적 서버 하위 경로에서 실행했다. 실제 휴대폰과 운영 도메인에서는 측정하지 않았다. `node tests/browser.cjs`로 시도한 file:// 직접 실행은 Chromium의 ERR_BLOCKED_BY_ADMINISTRATOR로 첫 페이지가 차단되어 미검증이다.
+
+### 저장 호환성과 복구
+
+저장 형식과 v1 원본, v2 키, CNAME 및 Pages 설정을 유지한다. 업데이트 전에 저장 메뉴에서 JSON 파일을 내보낸다. 문제가 생기면 PR 07 병합 커밋을 되돌려 PR 06으로 복구한 뒤 복구 메뉴에서 업데이트 전 JSON을 선택하고 날짜와 금액을 확인해 복원한다.
+
+### 새 모험부터 금광 소유권 등록까지
+
+`tests/finish.cjs`는 화면에 표시된 정보와 마우스 클릭 또는 탭만 사용한다. 디버그 좌표 이동, 상태 주입, 시간 조작과 보상 지급은 사용하지 않는다. 도구 구매 → 신문 기록 구입 → 서로 다른 갱도 6곳에서 채굴 → 감정소 판매 → 포커 승리 → 장비 보충 → 별표 갱도 → 금광 발견 → 귀환 → 감정소 등록 순으로 진행한다.
+
+| 조작 | 채굴 | 금광 발견 | 등록 |
+|---|---|---|---|
+| 마우스 | [광맥](pr07/mouse-mining.jpg) | [금광](pr07/mouse-treasure.jpg) | [등록 결과](pr07/mouse-registration.jpg) |
+| 터치 에뮬레이션 | [광맥](pr07/touch-mining.jpg) | [금광](pr07/touch-treasure.jpg) | [등록 결과](pr07/touch-registration.jpg) |
+
+첫 재검사에서는 마우스로 도보 귀환에 성공했고 터치는 귀환 도중 생존에 실패했다. 검사 경로를 조정해 터치 또는 수분 40 미만이면 야영지에서 $25 역마차 구조를 요청하게 했다. 생존 규칙과 보상은 유지했다. 최종 실행에서 두 경로 모두 역마차로 귀환해 4일째 09:00에 채광권을 등록했다(마우스 $1,656, 터치 $1,631). 두 완주와 장면 검사에서 HTTP 오류 및 콘솔 오류는 없었다. 세계 배치와 포커 결과에 따라 소요 시간과 금액은 달라질 수 있다.
