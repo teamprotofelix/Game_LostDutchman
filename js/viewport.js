@@ -1,7 +1,7 @@
 // All drawing stays in the original art coordinates. Pointer input uses the
 // inverse of the displayed rectangle, including the moving crop.
 function gameCamera(stage, canvas) {
-  let width, height, last;
+  let width, height, last, left, right;
   function resize() {
     width = stage.clientWidth;
     height = stage.clientHeight;
@@ -10,7 +10,7 @@ function gameCamera(stage, canvas) {
   resize();
   new ResizeObserver(resize).observe(stage);
   function frame(scene, focus) {
-    const walk = ['town', 'world', 'cave', 'title', 'river'].includes(scene);
+    const walk = ['town', 'world', 'outpost', 'cave', 'title', 'river'].includes(scene);
     let scale = Math.max(width / 1280, height / 720);
     if (!walk) scale = Math.min(scale, width / 1250, height / 685);
 
@@ -23,6 +23,8 @@ function gameCamera(stage, canvas) {
     }
     const x = offset(width, w, focus);
     const y = offset(height, h, ['town', 'river', 'cave'].includes(scene) ? 500 : 360);
+    left = -x / scale;
+    right = (width - x) / scale;
     const transform = 'translate(' + x + 'px,' + y + 'px)';
     if (transform === last) return;
     last = transform;
@@ -32,7 +34,7 @@ function gameCamera(stage, canvas) {
     const r = canvas.getBoundingClientRect();
     return { x: ((e.clientX - r.left) * 1280) / r.width, y: ((e.clientY - r.top) * 720) / r.height };
   }
-  return { frame, point };
+  return { frame, point, fits: (x, w) => x - w/2 >= left+3 && x + w/2 <= right-3 };
 }
 
 function gamePanels(el) {

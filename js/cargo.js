@@ -298,7 +298,7 @@ const GoldfieldCargo = (() => {
       } else message = '배낭에 담았습니다.';
       put(g, b, i);
     } else if (op === 'fill') {
-      check(s.scene === 'river');
+      check(s.scene === 'river' || (typeof module !== 'undefined' ? require('./frontier') : Frontier).water(s));
       s.water = 100;
       minutes = 8;
       for (const b of nearby(s))

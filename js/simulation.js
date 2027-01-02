@@ -40,6 +40,7 @@ const GoldfieldSimulation = (() => {
     caves[special].rich = 1.35;
     return {
       seed,
+      frontier: 1,
       rng: seed,
       x: TOWN.x,
       y: TOWN.y,

@@ -12,6 +12,7 @@ const GoldfieldStorage = (() => {
   const scenes = [
     "town",
     "world",
+    "outpost",
     "interior",
     "river",
     "cave",
@@ -22,6 +23,7 @@ const GoldfieldStorage = (() => {
   ];
 
   function validate(s, items) {
+    const frontier = typeof module !== "undefined" ? require("./frontier") : Frontier;
     const c = s?.combat;
     if (
       !record(s) ||
@@ -94,9 +96,10 @@ const GoldfieldStorage = (() => {
           count(v.ore) &&
           record(v.broken) &&
           Object.entries(v.broken).every(
-            ([k, b]) => /^[012]-(325|545|770)$/.test(k) && bool(b),
+            ([k, b]) => frontier.seam(s,v,k) && bool(b),
           ),
       ) ||
+      !frontier.valid(s) ||
       (s.scene === "combat" &&
         (!["bandit", "scorpion", "snake"].includes(c?.kind) ||
           !count(c.hp) ||
