@@ -89,6 +89,38 @@ async function screens(browser) {
         }
         click('#modalClose');
       }
+      function lifePanel() {
+        click('#more');
+        click('#modalContent [data-act="0"]');
+      }
+      lifePanel();
+      panel('life');
+      lifePanel();
+      click('[data-act=people]');
+      panel('residents');
+      lifePanel();
+      click('[data-act=people]');
+      click('[data-act=person]');
+      panel('conversation');
+      const areas = [
+        [1120, 1450], [2000, 1150], [380, Willow.river(380)],
+        [1400, 160], [380, 1440], [1400, 160],
+      ];
+      s.minute = 1100;
+      for (let i = 0; i < Life.events.length; i++) {
+        const group = Math.floor(i / 4);
+        const [x, y] = areas[group];
+        Object.assign(s, { x, y, curCave: group === 3 ? 0 : null });
+        d.setScene(group === 3 ? 'cave' : group === 4 ? 'town' : 'world');
+        if (i === 7) s.burros = 1;
+        Life.state(s).pending = { id: i, day: s.day };
+        lifePanel();
+        click('[data-act=event]');
+        panel('encounter ' + i);
+      }
+      s.life.pending = null;
+      Object.assign(s, { x: 380, y: 1440, minute: 540 });
+      d.setScene('town');
       click('#helpBtn');
       panel('help');
       click('#more');
@@ -150,6 +182,9 @@ async function screens(browser) {
       click('#helpBtn');
       panel('large help');
       document.documentElement.style.fontSize = '';
+      visit(180);
+      panel('closed saloon');
+      s.minute = 16 * 60;
       visit(180);
       click('[data-act=poker]');
       verify('poker');

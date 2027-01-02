@@ -220,6 +220,8 @@ const GoldfieldCargo = (() => {
     }
   }
   function merchant(s, id) {
+    const life = typeof module === 'undefined' ? Life : require('./life');
+    check(!life.hours(s, id), '영업이 끝났습니다.');
     const x = { store: 408, assay: 1010, stable: 592 }[id];
     check(
       s.scene === 'interior' && s.facility === id && Math.abs(s.townX - x) < 133,
@@ -262,16 +264,21 @@ const GoldfieldCargo = (() => {
       message = b.name + ' 동행 시작';
       minutes = 10;
     } else if (op === 'buy') {
-      merchant(s, 'store');
+      if (['river', 'outpost'].includes(s.scene)) check(['ration','matches','canteen'].includes(c.kind));
+      else merchant(s, 'store');
       check(count(n) && n > 0 && Object.hasOwn(items, c.kind));
       available(to);
       check(to.type === 'pack' || to.type === 'mule');
-      if(c.kind==='ration'){
-        const market=(typeof module!=='undefined'?require('./trail'):Willow).market(s);
-        check(n<=market.remaining,'오늘의 육포가 품절됐습니다.');
-        payment(market.price*n);
-        s.supply={day:s.day,sold:(s.supply?.day===s.day?s.supply.sold:0)+n};
-      }else payment(items[c.kind].price * n);
+      const w = typeof module !== 'undefined' ? require('./trail') : Willow;
+      const offer = w.quote(s, c.kind, items[c.kind].price);
+      check(offer.remaining === undefined || n <= offer.remaining, '오늘 재고가 부족합니다.');
+      payment(offer.price * n);
+      if (c.kind === 'ration') {
+        s.supply = { day: s.day, sold: (s.supply?.day === s.day ? s.supply.sold : 0) + n };
+      } else if (offer.remaining !== undefined) {
+        if (s.goods?.day !== s.day) s.goods = {day:s.day,matches:0,canteen:0};
+        s.goods[c.kind] += n;
+      }
       put(g, to, item(items, c.kind, c.kind === 'ammo' ? 6 * n : n, { full: true }));
       minutes = 3;
       message = items[c.kind].name + ' 구매 · −$' + c.total;
@@ -300,6 +307,8 @@ const GoldfieldCargo = (() => {
     } else if (op === 'fill') {
       check(s.scene === 'river' || (typeof module !== 'undefined' ? require('./frontier') : Frontier).water(s));
       s.water = 100;
+      const meal = s.scene === 'outpost' && s.site === 10 && s.life?.well === 2;
+      if (meal) s.hunger = Math.min(100, s.hunger + 30);
       minutes = 8;
       for (const b of nearby(s))
         for (const i of [...b.items])
@@ -307,7 +316,7 @@ const GoldfieldCargo = (() => {
             put(g, b, { ...i, full: true });
             remove(b, i, i.qty);
           }
-      message = '수통을 가득 채웠습니다.';
+      message = meal ? '목장 식사와 무료 급수 · 식량 +30' : '수통을 가득 채웠습니다.';
     } else {
       available(from);
       if (op === 'park') {
@@ -375,6 +384,13 @@ const GoldfieldCargo = (() => {
             } else throw Error('지금 사용할 수 없습니다.');
             if (i.kind !== 'canteen') remove(from, i, 1);
             message = items[i.kind].name + ' 사용';
+          } else if (op === 'cook') {
+            check(s.scene === 'camp' && i.kind === 'ration' && n === 1 && nearby(s).includes(from));
+            remove(from, i, 1);
+            s.hunger = Math.min(100, s.hunger + 58);
+            s.energy = Math.min(100, s.energy + 14);
+            minutes = 22;
+            message = '모닥불 스튜 · 허기 +58, 기력 +14';
           } else if (op === 'sleep' || op === 'fire') {
             check(n === 1 && nearby(s).includes(from));
             check(

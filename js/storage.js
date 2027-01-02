@@ -100,6 +100,7 @@ const GoldfieldStorage = (() => {
           ),
       ) ||
       !frontier.valid(s) ||
+      !(typeof module !== "undefined" ? require("./life") : Life).valid(s) ||
       (s.scene === "combat" &&
         (!["bandit", "scorpion", "snake"].includes(c?.kind) ||
           !count(c.hp) ||

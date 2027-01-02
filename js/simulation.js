@@ -85,15 +85,18 @@ const GoldfieldSimulation = (() => {
       dayheat = S.flags.heatWave ? 12 : 0;
     return Math.round(82 + a + dayheat);
   }
+  function dawn(S) {
+    S.day++;
+    for (const key of Object.keys(S.fishStock || {})) S.fishStock[key] = Math.min(5, S.fishStock[key] + 2);
+    S.flags.heatWave = random(S) < 0.18;
+    S.energy = cap(S.energy + 10, 0, 100);
+    if (S.debt > 0 && S.day % 4 === 0) S.debt = Math.ceil(S.debt * 1.03);
+  }
   function advance(S, minutes) {
     S.minute += minutes;
     while (S.minute >= 1440) {
       S.minute -= 1440;
-      S.day++;
-      for (const key of Object.keys(S.fishStock || {})) S.fishStock[key] = Math.min(5, S.fishStock[key] + 2);
-      S.flags.heatWave = random(S) < 0.18;
-      S.energy = cap(S.energy + 10, 0, 100);
-      if (S.debt > 0 && S.day % 4 === 0) S.debt = Math.ceil(S.debt * 1.03);
+      dawn(S);
     }
     let heat = temperature(S) > 92 ? 1.6 : 1;
     S.hunger = cap(
@@ -129,6 +132,6 @@ const GoldfieldSimulation = (() => {
       },
     };
   }
-  return { create, random, advance, temperature, timer };
+  return { create, random, dawn, advance, temperature, timer };
 })();
 if (typeof module !== "undefined") module.exports = GoldfieldSimulation;
