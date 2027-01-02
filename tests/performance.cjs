@@ -18,7 +18,9 @@ const { chromium } = require('playwright');
         });
         await p.goto(process.argv[2]);
         await p.click('#startBtn');
-        const sample = await p.evaluate(async () => {
+        const trail = process.argv[4] === 'trail';
+        if (trail) await p.click('#actionBtns button:first-child');
+        const sample = await p.evaluate(async (trail) => {
           const bytes = [
             ...performance.getEntriesByType('navigation'),
             ...performance.getEntriesByType('resource'),
@@ -31,7 +33,18 @@ const { chromium } = require('playwright');
               if (last) frames.push(t - last);
               last = t;
               const x = GoldfieldDebug.state().townX;
-              const next = x > 1100 ? 'a' : x < 100 ? 'd' : key || 'd';
+              const y = GoldfieldDebug.state().y;
+              const next = trail
+                ? y > 1400
+                  ? 'w'
+                  : y < 580
+                    ? 's'
+                    : key || 'w'
+                : x > 1100
+                  ? 'a'
+                  : x < 100
+                    ? 'd'
+                    : key || 'd';
               if (next !== key) {
                 window.dispatchEvent(new KeyboardEvent('keyup', { key: key || '' }));
                 key = next;
@@ -48,8 +61,8 @@ const { chromium } = require('playwright');
             p95: frames.sort((a, b) => a - b)[Math.floor(frames.length * 0.95)],
             minute: GoldfieldDebug.state().minute,
           };
-        });
-        if (errors.length || sample.minute <= 540)
+        }, trail);
+        if (errors.length || sample.minute <= (trail ? 900 : 540))
           throw Error('Invalid movement sample: ' + JSON.stringify({ errors, sample }));
         console.log(browser.version(), width, sample);
       }),

@@ -248,3 +248,19 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #ffde79;outline-offs
  #timing{top:17%;padding:6px 20px}
  .track{height:16px;margin:9px auto}
 }
+
+.wagon-story {
+  display:flex;
+  align-items:center;
+  gap:1em;
+  background:linear-gradient(105deg,#a6632b44,transparent);
+  border-radius:8px;
+  padding:8px;
+}
+.wagon-story span {
+  flex:0 0 min(34%,170px);
+  aspect-ratio:1;
+  background:url(../assets/landmarks.webp) left bottom / 200% 200% no-repeat;
+}
+#mapSlot canvas { cursor:crosshair }
+#routeChart { background:#170e0980; border-radius:8px }

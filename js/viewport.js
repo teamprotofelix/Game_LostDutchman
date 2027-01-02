@@ -166,6 +166,8 @@ function gamePanels(el) {
       add('대화', [root.querySelector('.lead')]);
     } else if (root.querySelector('#mapSlot')) {
       add('지도', [root.querySelector('#mapSlot')]);
+      const destinations = root.querySelector('#destinations');
+      if (destinations) add('길 찾기', [...destinations.children]);
       add('범례 · 단서', [root.querySelector('p'), root.querySelector('.choices')]);
     } else add('', [...root.children]);
     buildTabs();

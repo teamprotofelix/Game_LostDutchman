@@ -107,6 +107,8 @@ async function screens(browser) {
       s.logs = s.logs.slice(0, 2);
       click('[data-panel=map]');
       panel('map');
+      click('[data-panel=map]'); click('#tabs button:nth-child(2)');
+      click('[data-act=route][data-arg="4"]');panel('route');
       click('#cluesBtn');
       panel('clues');
       click('#more');
@@ -122,6 +124,22 @@ async function screens(browser) {
       }
       visit(408);
       panel('store');
+      d.setScene('camp');
+      click('#actionBtns button:nth-child(4)');
+      panel('rescue');
+      s.post={due:Math.floor(Willow.now(s))+95};
+      d.walkTo(380,1080);
+      click('#actionBtns button:first-child');
+      panel('cart');
+      s.post.choiceDay=s.day;
+      s.post.helped=true;
+      d.walkTo(740,440);
+      click('#actionBtns button:first-child');
+      panel('mill');
+      delete s.post;
+      s.x=380;
+      s.y=1440;
+      d.setScene('town');
       for (const x of [592, 837, 1010, 1127, 1208, 671]) {
         visit(x);
         panel('facility ' + x);
