@@ -264,3 +264,16 @@ button:focus-visible,canvas:focus-visible{outline:2px solid #ffde79;outline-offs
 }
 #mapSlot canvas { cursor:crosshair }
 #routeChart { background:#170e0980; border-radius:8px }
+
+.shaft-art {
+  width:100%;
+  height:clamp(90px,calc(var(--map-height) - 240px),240px);
+  background: url(../assets/shafts.webp) 0 0 / 200% 300% no-repeat;
+  border:1px solid #c59859;
+  border-radius:8px;
+}
+.shaft-1 { background-position:100% 0 }
+.shaft-2 { background-position:0 50% }
+.shaft-3 { background-position:100% 50% }
+.shaft-4 { background-position:0 100% }
+.shaft-5 { background-position:100% 100% }

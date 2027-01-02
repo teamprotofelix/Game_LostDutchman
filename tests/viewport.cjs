@@ -165,8 +165,16 @@ async function screens(browser) {
         verify(scene);
       }
       s.combat = null;
-      d.enterCave(1);
-      verify('mine');
+      for (const place of Frontier.sites) {
+        d.walkTo(place.x,place.y);
+        click('#actionBtns button:first-child');
+        if(d.scene()!=='outpost')bad.push(['site',place.id]);
+        verify(place.name);
+      }
+      for(const type of Frontier.types){
+        d.enterCave(s.caves.find(c=>Frontier.kind(s.seed,c.id)===type.id).id);
+        verify(type.name);
+      }
       d.setScene('town');
       s.townX = 624;
       return bad;
@@ -182,7 +190,8 @@ async function screens(browser) {
     window.dispatchEvent(new KeyboardEvent('keydown',{key:'e'}));
     for(const kind of ['pick','lantern'])document.querySelector('[data-arg='+kind+']').click();
     document.getElementById('modalClose').click();
-    GoldfieldDebug.enterCave(1);
+    const s=GoldfieldDebug.state();
+    GoldfieldDebug.enterCave(s.caves.find(c=>Frontier.layout(s,c.id,0,false).id===0).id);
   });
   await p.waitForTimeout(300);
   const r = await p.locator('#game').boundingBox();
@@ -194,7 +203,7 @@ async function screens(browser) {
   await p.waitForTimeout(2100);
   await shot('mine', 1366);
   for (let i = 0; i < 5; i++) await p.click('#actionBtns button:first-child');
-  assert.ok(await p.evaluate(() => GoldfieldDebug.state().caves[1].broken['0-325']));
+  assert.ok(await p.evaluate(() => GoldfieldDebug.state().caves[GoldfieldDebug.state().curCave].broken['0-325']));
   await p.click('#actionBtns button:nth-child(2)');
   await p.waitForFunction(() => GoldfieldDebug.state().caveLevel === 1, null, { timeout: 9000 });
   await p.close();
