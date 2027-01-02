@@ -222,6 +222,7 @@ const before = url.includes("/base/");
       act("bounty");
       const bounty = s.bounty;
       visit(180);
+      act("wait");
       act("poker");
       act("draw");
       act("check");

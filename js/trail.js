@@ -104,12 +104,29 @@ const Willow = (() => {
     }
     return null;
   }
+  function demand(s) {
+    const region = s.scene === 'river' ? 1 : s.scene === 'outpost' ? 2 + Math.floor((s.site - 6) / 4) : 0;
+    const rate = s.life?.price;
+    const event = rate?.day === s.day ? 1 + rate.n / 100 : 1;
+    return [1, 1.1, 1.25, 0.8, 1.45][region] * event;
+  }
+  function quote(s, kind, base) {
+    if (kind === 'ration') return market(s);
+    if (!['matches','canteen'].includes(kind)) return {price: base};
+    const sold = s.goods?.day === s.day ? s.goods[kind] : 0;
+    const remaining = (kind === 'matches' ? 12 : 6) - sold;
+    const factor = demand(s) * (remaining <= 2 ? 1.15 : 1);
+    const price = Math.max(Math.ceil(base * .6), Math.min(Math.floor(base * 1.6), Math.round(base * factor)));
+    return {price,remaining};
+  }
   function market(s) {
     const age = s.day - (s.post?.choiceDay ?? Infinity);
     const delta = age === 1 ? (s.post.helped ? -2 : 3) : age === 2 && !s.post.helped ? -2 : 0;
     const remaining = (delta < 0 ? 24 : delta ? 3 : 12) - (s.supply?.day === s.day ? s.supply.sold : 0);
+    const stock = remaining <= 2 && !delta ? 1.08 : 1;
+    const factor = (1 + delta / 7) * demand(s) * stock;
     return {
-      price: 7 + delta,
+      price: Math.max(5, Math.min(11, Math.round(7 * factor))),
       remaining,
       headline:
         delta < 0
@@ -165,6 +182,9 @@ const Willow = (() => {
     )
       return false;
     return (
+      (s.goods === undefined || (s.goods && n(s.goods.day) && s.goods.day > 0 && s.goods.day <= s.day &&
+        n(s.goods.matches) && s.goods.matches >= 0 && s.goods.matches <= 12 &&
+        n(s.goods.canteen) && s.goods.canteen >= 0 && s.goods.canteen <= 6)) &&
       (b === undefined ||
         (b && n(b.day) && b.day > 0 && b.day <= s.day && n(b.sold) && b.sold >= 0 && b.sold <= 24)) &&
       (p === undefined ||
@@ -191,6 +211,7 @@ const Willow = (() => {
     nearest,
     plan,
     market,
+    quote,
     now,
     accept,
     decide,

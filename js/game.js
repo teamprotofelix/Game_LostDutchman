@@ -147,6 +147,7 @@ function setActions(title,desc,buttons=[]){EL('actionTitle').textContent=title;E
 function zone(name,hint){EL('zoneLabel').textContent=name;EL('stageHint').textContent=hint;}
 function refreshScene(){if(!S)return;document.body.classList.remove('intro');
 S.scene=scene;
+markLife();
 if(scene==='world'&&!Willow.weight(S.x,S.y,S.day))Object.assign(S,Willow.nearest(S.x,S.y,S.day));
 trail=[];Cargo.sync(S);miniGame=null;cancelWalk();cancelPress();
 EL('touchAction').disabled=!['town','world','cave','river','treasure','combat'].includes(scene);
@@ -203,8 +204,11 @@ EL('modalContent').addEventListener('click',e=>{
   }
   modalAction(act,arg,el);
 });
-function showFacility(id){if(!S)return;let body='',fn=()=>{};
-if(id==='store'){const market=Willow.market(S);body=`<h2>🛒 골드필드 잡화점</h2><p class="lead">${market.headline} · 육포 ${market.remaining}개 남음</p><div class="note">현금 $${nf(S.cash)} · 적재 무게 ${weight()}/${Cargo.format(Cargo.nearby(S).reduce((n,b)=>n+b.limit,0))} · 나귀 ${S.burros}마리</div><div class="dialog-grid"><div class="shop-row"><b>내 짐</b><button data-act="trade">판매 · 되사기</button></div>${SHOP.map(([k,ico,name,desc,price])=>`<div class="shop-row"><span class="item-icon">${iconHTML(k)}</span><span class="desc"><b>${name}</b><small>${k==='ration'?'허기 34 회복 · 재고 '+market.remaining:desc}</small></span><button class="btn btn-small" data-act="buy" data-arg="${k}">$${k==='ration'?market.price:price} 구매</button></div>`).join('')}</div>`;fn=(a,b)=>a==='trade'?showInventory():a==='buy'&&buy(b);}
+function showFacility(id){if(!S)return;
+const closed=Life.hours(S,id);
+if(closed)return afterHours(id,closed);
+let body='',fn=()=>{};
+if(id==='store'){const market=Willow.market(S);body=`<h2>🛒 골드필드 잡화점</h2><p class="lead">${market.headline} · 육포 ${market.remaining}개 남음</p><div class="note">현금 $${nf(S.cash)} · 적재 무게 ${weight()}/${Cargo.format(Cargo.nearby(S).reduce((n,b)=>n+b.limit,0))} · 나귀 ${S.burros}마리</div><div class="dialog-grid"><div class="shop-row"><b>내 짐</b><button data-act="trade">판매 · 되사기</button></div>${SHOP.map(([k,ico,name,desc,price])=>`<div class="shop-row"><span class="item-icon">${iconHTML(k)}</span><span class="desc"><b>${name}</b><small>${k==='ration'?'허기 34 회복 · 재고 '+market.remaining:['matches','canteen'].includes(k)?'재고 '+Willow.quote(S,k,price).remaining:desc}</small></span><button class="btn btn-small" data-act="buy" data-arg="${k}">$${Willow.quote(S,k,price).price} 구매</button></div>`).join('')}</div>`;fn=(a,b)=>a==='trade'?showInventory():a==='buy'&&buy(b);}
 else if(id==='saloon'){body=`<h2>🍺 더스트 트레일 살롱</h2><p class="lead">피아노 선율과 유리잔 소리. 구석에는 냉소적인 미소의 도박사 대퍼 댄이 앉아 있습니다.</p><div class="note">대퍼 댄의 주머니: $${nf(S.poker.danCash)} · 당신의 승리: ${S.poker.wins}회 · 포커는 5장 드로 포커 방식입니다.</div><div class="choices"><button class="btn btn-gold" data-act="poker">♠ 대퍼 댄과 포커 ($10)</button><button class="btn" data-act="drink">🥃 위스키 한 잔 ($1)</button><button class="btn" data-act="sleep">☾ 아침 9시까지 숙박 ($5)</button><button class="btn" data-act="story">☏ 바텐더의 소문</button></div>`;fn=(a)=>{if(a==='poker')startPoker();if(a==='drink'){if(S.cash>=1){S.cash--;S.water=cap(S.water+12,0,100);if(!advance(15))return;notice('서늘한 음료로 갈증을 달랬습니다.');showFacility(id)}}if(a==='sleep')sleepSaloon();if(a==='story')story('바텐더','올드 네드가 광산에 대해 가장 잘 알지. 대퍼 댄이 오래된 지도 한 장을 포커판에 걸었다는 소문도 있어.',()=>showFacility('saloon'));};}
 else if(id==='assay'){let value=S.ore.reduce((a,b)=>a+b.value,0);body=`<h2>⚖ 올드 네드의 금 감정소</h2><p class="lead">“채광은 운이지만, 살아 돌아오는 건 준비의 문제라네.”</p><div class="note">광석 자루: ${S.ore.length}개 · 예상 감정가: $${nf(value)} · 총 감정 횟수: ${S.flags.assays||0}</div><div class="choices"><button class="btn btn-gold" data-act="assay">광석별 판매 · 되사기</button><button class="btn" data-act="advice">✦ 올드 네드와 이야기</button>${S.found&&!S.flags.claimed?'<button class="btn btn-gold" data-act="claim">★ 전설의 금광 소유권 등록!</button>':''}</div>`;fn=a=>{if(a==='assay')assay();if(a==='advice')story('올드 네드','라이트닝 바위의 그림자가 사라지는 황혼을 보았나? 위버스 니들 근처 갱도를 찾아보게. 랜턴과 밧줄은 반드시 챙기고.','assay');if(a==='claim')endGame(true);};}
 else if(id==='bank'){body=`<h2>🏛 골드필드 은행</h2><p class="lead">황야의 강도로부터 지폐를 지키려면 금고에 예치해 두십시오.</p><div class="note">현금: $${nf(S.cash)} · 예금: $${nf(S.bank)} · 진료 외상: $${nf(S.debt)}</div><div class="choices"><button class="btn" data-act="deposit">↗ $50 입금</button><button class="btn" data-act="withdraw">↙ $50 출금</button><button class="btn" data-act="alldeposit">↗ 전액 입금</button><button class="btn" data-act="allwithdraw">↙ 전액 출금</button></div>`;fn=a=>{let v=a==='deposit'?50:a==='withdraw'?50:a==='alldeposit'?S.cash:S.bank;if(a==='deposit'||a==='alldeposit'){v=Math.min(v,S.cash);S.cash-=v;S.bank+=v;}else{v=Math.min(v,S.bank);S.bank-=v;S.cash+=v;}if(!advance(2))return;showFacility('bank');};}
@@ -218,7 +222,7 @@ else if(id==='newspaper'){body=`<h2>📰 골드필드 헤럴드 · 1896</h2><p c
 openModal(body,fn);updateHUD();}
 function story(who,txt,back='saloon'){openModal(`<h2>☏ ${safe(who)}</h2><p class="lead">“${safe(txt)}”</p><div class="choices"><button class="btn btn-gold" data-act="ok">이야기를 마친다</button></div>`,()=>{if(typeof back==='function')back();else showFacility(back);});}
 
-function sleepSaloon(){if(S.cash<5)return notice('숙박비 $5가 부족합니다.');S.cash-=5;S.day++;S.minute=9*60;S.energy=100;S.health=cap(S.health+25,0,100);S.hunger=cap(S.hunger-16,0,100);S.water=cap(S.water-11,0,100);log('살롱에서 하룻밤을 보내고 개운하게 눈을 떴습니다.');exitFacility();notice('아침 9시. 새로운 하루입니다.');save();}
+function sleepSaloon(){if(S.cash<5)return notice('숙박비 $5가 부족합니다.');S.cash-=5;GoldfieldSimulation.dawn(S);S.minute=9*60;S.energy=100;S.health=cap(S.health+25,0,100);S.hunger=cap(S.hunger-16,0,100);S.water=cap(S.water-11,0,100);log('살롱에서 하룻밤을 보내고 개운하게 눈을 떴습니다.');exitFacility();notice('아침 9시. 새로운 하루입니다.');save();}
 
 const Cargo = GoldfieldCargo;
 let luggage = null;
@@ -273,10 +277,10 @@ function spend(kind, op) {
 function buy(kind) {
   const to = Cargo.nearby(S).find((b) => Cargo.weight(b) + ITEM[kind].weight * 6 <= b.limit);
   if (!to) return notice('배낭이나 안장가방에 공간이 부족합니다.');
-  const result = transact({ op: 'buy', kind, to: to.id, qty: 1, total: kind==="ration"? Willow.market(S).price:ITEM[kind].price });
+  const result = transact({ op: 'buy', kind, to: to.id, qty: 1, total: Willow.quote(S,kind,ITEM[kind].price).price });
   if (result) {
     tone(680, 0.12);
-    showFacility('store');
+    if(scene==='interior')showFacility('store');else lifeMenu();
     notice(result + ' · ' + to.name);
   }
 }
@@ -411,6 +415,7 @@ function cart() {
       '분</p><button data-act="repair">수리 돕기 · 65분, 내일 입고</button><button data-act="pass">우편 먼저 · 입고 하루 지연</button>',
     (a) => {
       if (!Willow.decide(S, a === 'repair')) return;
+      Life.remember(S,1,a==='repair'?2:1,a==='repair'?55:56);
       closeModal();
       if (a === 'repair' && !advance(65)) return;
       updateHUD();
@@ -505,7 +510,9 @@ function requestRescue() {
     '<h2>역마차 구조 요청</h2><p>골드필드까지 3시간 · $25. 현금이 모자라면 외상으로 남습니다. 식수와 응급 처치를 받습니다.</p><button data-act="rescue">구조 요청</button><button data-act="cancel">취소</button>',
     (a) => {
       closeModal();
-      if (a !== 'rescue' || scene !== 'camp') return;
+      if (a !== 'rescue' || ['combat','ending'].includes(scene)) return;
+      S.crosscut = false;
+      S.caveLevel = 0;
       const fee = Math.min(25, S.cash);
       S.cash -= fee;
       S.debt += 25 - fee;
@@ -765,7 +772,8 @@ function descend() {
     return;
   }
   if (S.caveLevel >= 1 && !own('rope')) return notice('아래층으로 가려면 배낭에 밧줄이 필요합니다.');
-  const secure = Frontier.braced(S);
+  const secure = Frontier.braced(S) || Life.shared(S) || !!S.life?.guard;
+  if (S.life?.guard) S.life.guard = 0;
   S.caveLevel++;
   S.crosscut = false;
   S.caveX = S.frontier ? minePlan().start : 990;
@@ -844,7 +852,8 @@ if(kind==='fish'){
 }else{
   const c=S.caves[S.curCave],key=S.caveLevel+'-'+node;
   if(c.broken[key])return notice('이미 채굴한 광맥입니다.');
-  const value=Math.round((score*10+3+random()*18)*c.rich*(own('shovel')?1.2:1));
+  const gross=Math.round((score*10+3+random()*18)*c.rich*(own('shovel')?1.2:1));
+  const value=Life.shared(S)?Math.max(1,Math.floor(gross*0.75)):gross;
   const result=transact({op:'gather',kind:'ore',grade:'광석',value},s=>{
     const mine=s.caves[s.curCave];mine.broken[key]=true;mine.ore++;
     s.energy=cap(s.energy-9,0,100);
@@ -852,7 +861,7 @@ if(kind==='fish'){
   if(!result)return;
   if(!hasClue(1)&&S.caves.filter(v=>v.ore>=1).length>=2)addClue(1,'낡은 갱도에서 광부의 기록을 찾아냈습니다.');
   if(S.curCave===S.special&&S.caveLevel===2&&score>=2&&!S.frontier){scene='treasure';refreshScene();log('땅속 깊이 전설의 황금빛 균열이 드러났습니다.');}
-  notice('광석 $'+value+' · '+result);
+  notice('광석 $'+value+(Life.shared(S)?' · 동료 몫 $'+(gross-value):'')+' · '+result);
 }
 updateHUD();save();
 }
@@ -869,7 +878,7 @@ if(straight&&flush)k=8;else if(counts[pairs[0]]===4)k=7;else if(counts[pairs[0]]
 let kicker=(k===4||k===8)?[straightHigh]:pairs.flatMap(v=>Array(counts[v]).fill(v));return {level:k,kicker,name:['하이 카드','원 페어','투 페어','트리플','스트레이트','플러시','풀하우스','포카드','스트레이트 플러시'][k]};}
 function pokerCompare(a,b){let ra=pokerRank(a),rb=pokerRank(b);if(ra.level!==rb.level)return Math.sign(ra.level-rb.level);for(let i=0;i<Math.max(ra.kicker.length,rb.kicker.length);i++)if((ra.kicker[i]||0)!==(rb.kicker[i]||0))return Math.sign((ra.kicker[i]||0)-(rb.kicker[i]||0));return 0;}
 let pokerHand=null;
-function startPoker(){if(S.cash<10)return notice('참가비 $10이 부족합니다.');if(S.poker.danCash<=0&&!hasClue(0)){addClue(0,'대퍼 댄이 잃은 돈 대신 낡은 지도 조각을 내놓았습니다.');S.poker.danCash=80;}S.cash-=10;S.poker.danCash=Math.max(0,S.poker.danCash-10);let deck=[];for(let s=0;s<4;s++)for(let v=2;v<=14;v++)deck.push({s,v});for(let i=deck.length-1;i>0;i--){let j=Math.floor(random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}pokerHand={deck,me:deck.splice(0,5),dan:deck.splice(0,5),discard:new Set(),pot:20,stage:'draw',roundBet:0};if(!advance(18))return;renderPoker();}
+function startPoker(){if(Life.hours(S,'saloon'))return showFacility('saloon');if(S.cash<10)return notice('참가비 $10이 부족합니다.');if(S.poker.danCash<=0&&!hasClue(0)){addClue(0,'대퍼 댄이 잃은 돈 대신 낡은 지도 조각을 내놓았습니다.');S.poker.danCash=80;}S.cash-=10;S.poker.danCash=Math.max(0,S.poker.danCash-10);let deck=[];for(let s=0;s<4;s++)for(let v=2;v<=14;v++)deck.push({s,v});for(let i=deck.length-1;i>0;i--){let j=Math.floor(random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]];}pokerHand={deck,me:deck.splice(0,5),dan:deck.splice(0,5),discard:new Set(),pot:20,stage:'draw',roundBet:0};if(!advance(18))return;renderPoker();}
 function cardsHtml(cards,selectable=false){return `<div class="card-hand">${cards.map((c,i)=>`<button class="poker-card ${c.s===1||c.s===2?'red':''} ${selectable&&pokerHand.discard.has(i)?'selected':''}" ${selectable?`data-act="toggle" data-arg="${i}"`:'disabled'}><b>${RANK[c.v-2]}</b><span>${SUIT[c.s]}</span><small>${RANK[c.v-2]}</small></button>`).join('')}</div>`;}
 function renderPoker(){let p=pokerHand;if(!p)return;let actions=p.stage==='draw'?`<p>교환할 카드 최대 4장을 선택하세요. 선택된 카드는 위로 들립니다.</p><div class="choices"><button class="btn btn-gold" data-act="draw">카드 교환 (${p.discard.size}장)</button><button class="btn" data-act="fold">포기</button></div>`:`<p>현재 패: <b>${pokerRank(p.me).name}</b> · 추가 베팅으로 승부를 걸거나 바로 패를 공개하세요.</p><div class="choices"><button class="btn btn-gold" data-act="bet">$10 베팅 후 승부</button><button class="btn" data-act="check">체크 · 바로 공개</button><button class="btn" data-act="fold">폴드</button></div>`;
 openModal(`<h2>♠ 대퍼 댄과의 드로 포커</h2><p class="lead">“자네, 금광을 찾으려면 운이 필요할 걸세.”</p><div class="note">팟 $${p.pot} · 당신의 현금 $${S.cash} · 대퍼 댄의 남은 칩 $${S.poker.danCash}</div><h3>나의 카드 ${p.stage==='draw'?'· 교환할 카드를 클릭':''}</h3>${cardsHtml(p.me,p.stage==='draw')}${actions}`,
@@ -1790,7 +1799,9 @@ function move(dt) {
   const x = world ? S.x : town ? S.townX : S.caveX,
     y = world ? S.y : 0;
   const terrain = world ? Willow.weight(x, y, S.day) || 1 : 1;
-  const speed = world ? (S.energy < 20 ? 92 : 185) / terrain : town ? 237 : 180;
+  const pace = S.life?.pace;
+  const rate = pace?.day === S.day ? 1 + pace.n / 100 : 1;
+  const speed = world ? rate * (S.energy < 20 ? 92 : 185) / terrain : town ? 237 : 180;
   if (vx || vy) cancelWalk();
   if (target) {
     vx = target.x - x;
@@ -1844,14 +1855,16 @@ function move(dt) {
       return;
     }
     if (S.post && !S.post.choiceDay && d2(S.x, S.y, 380, 1080) < 52) return cart();
+    const segment = signal(len, target?.safe);
+    if (frameN % 12 === 0 && EL('more').classList.contains('signal') !== !!Life.pending(S)) markLife();
     if (
-      len &&
+      segment &&
       !target?.safe &&
       (S.x > 900 || S.x < 300) &&
       S.walkDist > 250 &&
       !onRiver(S.x, S.y) &&
       !nearTown() &&
-      random() < dt * 0.033
+      random() < 0.045
     ) {
       S.walkDist = -400;
       spawnDanger();
@@ -1869,6 +1882,7 @@ function move(dt) {
       S.caveX =
         g.id === 1 && !g.side ? (g.start < g.gate ? Math.min(pos, g.gate) : Math.max(pos, g.gate)) : pos;
     }
+    signal(Math.abs((town ? S.townX : S.caveX) - x), false);
     if (!advance((Math.abs(pos - x) / speed) * (town ? 1.9 : 1.7))) return;
   }
   if (target && step >= distance) {
@@ -1881,8 +1895,327 @@ function move(dt) {
     run?.();
   }
 }
+function markLife() {
+  const active = !!Life.pending(S);
+  EL('more').classList.toggle('signal', active);
+  EL('more').textContent = active ? '사건' : '생활';
+}
+function signal(len, safe) {
+  const l = Life.state(S),
+    segment = l.distance + len >= 250,
+    quiet = l.quiet;
+  const hint = Life.travel(S, len, safe, random);
+  if (segment) {
+    markLife();
+    if (hint) {
+      notice(hint + ' · 사건을 누르세요');
+      log(hint);
+    }
+  }
+  return segment && !hint && !quiet;
+}
+function afterHours(id, { start, end, wait }) {
+  const t = Math.ceil(wait),
+    next = structuredClone(S);
+  GoldfieldSimulation.advance(next, t);
+  const loss = (k) => Math.ceil(S[k] - next[k]);
+  openModal(
+    '<h2>영업 준비 중</h2><p>' +
+      start +
+      '시부터 ' +
+      end +
+      '시까지 · ' +
+      t +
+      '분 뒤 개점</p><p>예상 소모 · 식량 ' +
+      loss('hunger') +
+      ' / 물 ' +
+      loss('water') +
+      ' / 체력 ' +
+      loss('health') +
+      '</p><button data-act="wait">개점까지 기다리기</button><button data-act="sleep">숙박 · 내일 9시까지 $5</button><button data-act="exit">거리로</button>',
+    (a) => {
+      if (a === 'exit') return exitFacility();
+      if (a === 'sleep') return sleepSaloon();
+      if (advance(t)) {
+        save();
+        showFacility(id);
+      }
+    },
+  );
+}
+function portrait(i) {
+  const [name, role, start, end, place] = Life.people[i];
+  return (
+    '<div class="resident"><i style="--face:' +
+    ((i % 4) * 100) / 3 +
+    '% ' +
+    (i > 3 ? 100 : 0) +
+    '%"></i><div><b>' +
+    name +
+    ' · ' +
+    role +
+    '</b><small>' +
+    place +
+    ' · ' +
+    start +
+    '~' +
+    end +
+    '시</small><small>' +
+    (Life.active(S, i) ? '근무 중' : '휴식 중') +
+    ' · 신뢰 ' +
+    Life.state(S).rep[i] +
+    '</small></div></div>'
+  );
+}
+function nearbyPerson(i) {
+  return [0, 2, 3, 7].includes(i)
+    ? scene === 'town'
+    : i === 4
+      ? scene === 'cave'
+      : i === 6
+        ? scene === 'river'
+        : scene === 'outpost' && S.site === (i === 1 ? 6 : 10);
+}
+function residents() {
+  openModal(
+    '<h2>주민 명부</h2>' +
+      Life.people
+        .map(
+          (_, i) =>
+            '<button class="life-option" data-act="person" data-arg="' +
+            i +
+            '">' +
+            portrait(i) +
+            '</button>',
+        )
+        .join(''),
+    (_, i) => person(+i),
+  );
+}
+function person(i) {
+  const l = Life.state(S),
+    can = nearbyPerson(i) && Life.active(S, i) && l.talk[i] !== S.day;
+  openModal(
+    '<h2>주민 수첩</h2>' +
+      portrait(i) +
+      '<p>“' +
+      Life.memory(S, i) +
+      '”</p><button data-act="talk" ' +
+      (can ? '' : 'disabled') +
+      '>' +
+      (can ? '안부 묻기 · 10분' : l.talk[i] === S.day ? '오늘 대화함' : '근무 중인 장소에서 대화') +
+      '</button><button data-act="list">명부로</button>',
+    (a) => {
+      if (a === 'list') return residents();
+      if (!can || l.talk[i] === S.day) return;
+      l.talk[i] = S.day;
+      l.rep[i] = Math.min(99, l.rep[i] + 1);
+      if (advance(10)) {
+        save();
+        person(i);
+      }
+    },
+  );
+}
+function eventView() {
+  const p = Life.pending(S);
+  if (!p) return lifeMenu();
+  const [title, hint, i, ...opts] = Life.events[p.id];
+  const art = ['desert', 'butte', 'willow', 'mine-painting', 'town', 'camp-painting'][
+    Math.floor(p.id / 4)
+  ];
+  const banner =
+    '<div class="scene-card" style="--location:url(../assets/' + art + '.webp)">' + hint + '</div>';
+  const names = {
+    trust: '신뢰',
+    cash: '$',
+    health: '체력',
+    water: '물',
+    energy: '기력',
+    hunger: '식량',
+    price: '오늘 시세 ',
+    pace: '오늘 속도 ',
+    fish: '어군',
+    guard: '안전 하강',
+    bounty: '포획',
+  };
+  openModal(
+    '<h2>' +
+      Life.groups[Math.floor(p.id / 4)] +
+      ' · ' +
+      title +
+      '</h2>' +
+      banner +
+      portrait(i) +
+      opts
+        .map(
+          ([text, t, fx], j) =>
+            '<button class="life-option" data-act="resolve" data-arg="' +
+            j +
+            '">' +
+            text +
+            ' · ' +
+            t +
+            '분<span>' +
+            Object.entries(fx)
+              .map(
+                ([k, v]) =>
+                  names[k] + (v > 0 ? '+' : '') + v + (['price', 'pace'].includes(k) ? '%' : ''),
+              )
+              .join(' · ') +
+            '</span></button>',
+        )
+        .join(''),
+    (_, j) => {
+      const result = Life.choose(S, p.id, +j);
+      if (!result) return notice('물과 체력, 기력을 확인하세요.');
+      if (!advance(result.minutes)) return;
+      markLife();
+      log(result.story);
+      save();
+      openModal(
+        '<h2>' +
+          title +
+          ' · 후일담</h2>' +
+          portrait(i) +
+          '<p>' +
+          result.story +
+          '</p><button data-act="return">생활로</button>',
+        lifeMenu,
+      );
+    },
+  );
+}
+function chronicles() {
+  const records = Object.entries(Life.state(S).history).sort((a, b) => b[1].day - a[1].day);
+  openModal(
+    '<h2>사건 후일담</h2>' +
+      (records
+        .map(
+          ([id, v]) =>
+            '<p>' +
+            v.day +
+            '일 · ' +
+            Life.events[id][0] +
+            '<br>' +
+            Life.events[id][3 + v.opt][3] +
+            '</p>',
+        )
+        .join('') || '<p>길에서 징후를 만나면 사건을 눌러 대응하세요.</p>') +
+      '<button data-act="return">생활로</button>',
+    lifeMenu,
+  );
+}
+function lifeMenu() {
+  cancelWalk();
+  const l = Life.state(S),
+    site = scene === 'outpost' ? S.site : null,
+    town = scene === 'town',
+    cave = scene === 'cave',
+    m = Willow.market(S);
+  const actions = [];
+  function add(key, label, fn) {
+    actions.push([key, label, fn]);
+  }
+  if (Life.pending(S)) add('event', '✦ ' + Life.events[l.pending.id][1], eventView);
+  if (site === 13 && !l.well) add('inspect', '파수꾼 우물 점검 · 25분');
+  if (l.well === 1) {
+    if ([6, 10].includes(site))
+      add('allocate', site === 10 ? '목장 배분 · 무료 식수와 식사' : '역참 배분 · 운임 $6');
+    add('decline', '두 곳 모두 거절 · 식수 보존');
+  }
+  if (cave && !l.mine) add('rescue', '세 번의 노크 · 광부 구조 40분');
+  if (cave && S.curCave === l.shaft) {
+    if (l.mine === 1) add('witness', '광부의 증언 듣기 · 10분');
+    if (l.mine === 2) {
+      add('share', '공동 채광 · 안전 하강, 내 몫 75%');
+      add('solo', '단독 탐사 · 위험 감수, 내 몫 100%');
+    }
+  }
+  if (site === 10 || town)
+    add(
+      'work',
+      (town ? '짐 나르기' : '목장 노동') +
+        ' · 60분, 식사와 $' +
+        (l.rep[town ? 0 : 5] >= 3 ? 18 : 12),
+    );
+  if ([6, 10].includes(site)) add('coach', '마을행 역마차 · 45분 $' + (l.well === 3 ? 6 : 15));
+  if (site || scene === 'river') {
+    add('food', '육포 $' + m.price + ' · 재고 ' + m.remaining, () => buy('ration'));
+    for (const kind of ['canteen', 'matches']) {
+      const q = Willow.quote(S, kind, ITEM[kind].price);
+      add(kind, ITEM[kind].name + ' $' + q.price + ' · 재고 ' + q.remaining, () => buy(kind));
+    }
+  }
+  if (scene === 'camp')
+    add('cook', '스튜 요리 · 육포 1개, 22분', () => {
+      closeModal();
+      spend('ration', 'cook');
+    });
+  if (town) {
+    add('water', '마을 우물 · 무료 급수', () => {
+      closeModal();
+      refill();
+    });
+    add('sleep', '숙박 · 내일 9시까지 $5', sleepSaloon);
+  }
+  add('people', '주민 명부 · 대화', residents);
+  add('history', '사건 후일담', chronicles);
+  if (!town) add('emergency', '긴급 구조', requestRescue);
+  const well = [
+    '파수꾼 우물 점검',
+    '백염 목장 또는 적벽 우편역에서 물 배분',
+    '목장 급수 시 식사 제공',
+    '마을행 역마차 $6',
+    '식수 보존',
+  ][l.well];
+  const mine = [
+    '갱도에서 광부 구조',
+    '광부에게 증언 듣기',
+    '“내가 낙석을 살피지. 광석을 나누겠나?”',
+    '공동 채광 · 낙석 방지',
+    '단독 탐사',
+  ][l.mine];
+  const guide =
+    site === 10 ? 5 : site === 6 ? 1 : cave ? 4 : scene === 'river' ? 6 : town ? 0 : null;
+  openModal(
+    '<h2>개척 생활</h2>' +
+      (guide === null ? '' : portrait(guide)) +
+      actions
+        .map(
+          ([key, label]) =>
+            '<button class="life-option" data-act="' + key + '">' + label + '</button>',
+        )
+        .join('') +
+      '<p>수레 · ' +
+      (S.post ? assignment() : '신문사에서 우편 받기') +
+      '</p><p>우물 · ' +
+      well +
+      '</p><p>광산 ' +
+      (l.mine ? '#' + (l.shaft + 1) : '') +
+      ' · ' +
+      mine +
+      '</p>',
+    (key) => {
+      const action = actions.find((a) => a[0] === key);
+      if (!action) return;
+      if (action[2]) return action[2]();
+      const t = Life.job(S, key);
+      if (!t) return notice('비용과 의뢰 조건을 확인하세요.');
+      if (!advance(t)) return;
+      if (key === 'coach') {
+        closeModal();
+        return enterTown();
+      }
+      log(action[1]);
+      save();
+      lifeMenu();
+    },
+  );
+}
 function more() {
   if (!S) return;
+  markLife();
   const options = [
     ['탐험 수첩', journal],
     ['수집 단서', showClues],
@@ -1890,8 +2223,10 @@ function more() {
     [EL('soundBtn').textContent, () => EL('soundBtn').click()],
     ['전체 화면', () => EL('fullBtn').click()],
   ];
+  if (!miniGame && !['ending','combat'].includes(scene))
+    options.unshift([Life.pending(S)?'✦ 사건과 생활':'주민과 생활', lifeMenu]);
   if (scene === 'town' || scene === 'world')
-    options.unshift(['휴식 / 캠프', () => EL('restBtn').click()]);
+    options.push(['휴식 / 캠프', () => EL('restBtn').click()]);
   openModal(
     '<h2>탐험 메뉴</h2><div class="choices">' +
       options.map(([label], n) => '<button data-act="' + n + '">' + label + '</button>').join('') +
